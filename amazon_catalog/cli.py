@@ -25,14 +25,20 @@ import sys
 from datetime import datetime
 from typing import Dict, List, Optional
 
-from .config import (
+from ._deps import check_dependencies
+
+# Fail with a readable message (exit code 3) instead of a ModuleNotFoundError
+# traceback when setup has not been run yet.
+check_dependencies()
+
+from .config import (  # noqa: E402 - must follow the dependency check
     DEFAULT_CONFIG_PATH,
     TEMPLATE_CONFIG_PATH,
     ConfigError,
     ScriptConfig,
     load_config,
 )
-from .crawler import CatalogCrawler
+from .crawler import CatalogCrawler  # noqa: E402
 from .demo import build_demo_result
 from .exporter import write_catalog, write_csv
 from .engines import create_fetcher

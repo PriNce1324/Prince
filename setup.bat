@@ -33,6 +33,17 @@ echo [3/4] Installing dependencies ...
 ".venv\Scripts\python.exe" -m pip install -r requirements.txt --quiet
 if errorlevel 1 goto :fail
 
+REM Verify the install really worked (catches closed proxies / partial installs)
+".venv\Scripts\python.exe" -c "import bs4, lxml, openpyxl, yaml, requests" >nul 2>nul
+if errorlevel 1 (
+    echo.
+    echo [ERROR] Packages installed but do not import correctly.
+    echo         Run this for details:
+    echo           .venv\Scripts\python.exe -c "import bs4"
+    goto :fail
+)
+echo installed> ".venv\.deps-installed"
+
 if not exist "config.yaml" (
     echo [4/4] Creating config.yaml from the template ...
     copy /Y "config\config.example.yaml" "config.yaml" >nul

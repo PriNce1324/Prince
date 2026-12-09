@@ -69,6 +69,21 @@ cp config/config.example.yaml config.yaml     # then set affiliate_tag: "yourtag
 python run.py -v
 ```
 
+### Dependencies are mandatory
+
+The scraper needs `beautifulsoup4`, `lxml`, `openpyxl`, `PyYAML` and `requests`. If you skip
+installation and run plain `python -m amazon_catalog.cli`, Python raises
+`ModuleNotFoundError: No module named 'bs4'`. Either install the requirements into **the same Python
+you run**, or simply launch through `run.bat` / `python run.py`:
+
+```bat
+python -m pip install -r requirements.txt
+```
+
+`run.bat` now self-heals: if `.venv` or its packages are missing it creates/installs them on first
+run, so the dependency error cannot occur when you launch through it. And if packages are still
+missing, the CLI exits with a readable checklist (exit code 3) instead of a traceback.
+
 That's it — the catalog lands in `output/amazon_catalog_<timestamp>.xlsx`.
 
 **No config file?** Pass the tag directly instead:
@@ -227,6 +242,7 @@ https://www.amazon.com/dp/<ASIN>?tag=<yourtag-20>&linkCode=ll1&language=en_US&re
 amazon_catalog/
   cli.py        argument parsing, orchestration, exit codes
   config.py     YAML loading + validation (fail fast with clear messages)
+  _deps.py      import-time dependency check with a readable checklist
   net.py        requests session, throttling, retries, ZIP priming, bot-wall detection
   parsing.py    search + product page extractors (pure functions, easy to update)
   crawler.py    pagination, detail concurrency, checkpointing, resume
@@ -245,7 +261,7 @@ tests/                       45 pytest tests with saved HTML fixtures
 
 ```bash
 pip install -r requirements-dev.txt
-python -m pytest -q                 # 45 tests, no network
+python -m pytest -q                 # 51 tests, no network
 python scripts/smoke_test.py        # full pipeline against a mock server
 ```
 
@@ -262,4 +278,5 @@ When Amazon changes its markup, save a real page into `tests/fixtures/`, point a
 | ZIP reports "rejected" | US prices are national — catalog is fine. For a hard confirmation, pass `--cookies` from a browser already set to 10001 |
 | `'cp' is not recognized` (Windows) | Use `copy config\config.example.yaml config.yaml`, or run `setup.bat` |
 | `No module named amazon_catalog` | You're in the wrong folder. Use `run.bat` / `python run.py` (work from anywhere), or `cd` to the project root |
+| `No module named 'bs4'` (or `yaml`, `openpyxl`) | Dependencies aren't installed in the Python you're running. Use `run.bat` (auto-installs), or `pip install -r requirements.txt` |
 | Playwright error | `pip install -r requirements-browser.txt && playwright install chromium` |
