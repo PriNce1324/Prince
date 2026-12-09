@@ -1,0 +1,4 @@
+# Optional: browser engine for harder-to-scrape pages / captcha handling.
+# After installing, run: playwright install chromium
+-r requirements.txt
+playwright>=1.40

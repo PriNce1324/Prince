@@ -1,0 +1,117 @@
+# =============================================================================
+# Amazon Affiliate Catalog — configuration
+# =============================================================================
+# Copy this file to config.yaml and fill in your affiliate tag:
+#     cp config/config.example.yaml config.yaml
+#
+# Then run:
+#     python -m amazon_catalog.cli --config config.yaml
+# =============================================================================
+
+# Your Amazon Associates tracking id. REQUIRED.
+# Example: "mytag-20" (US tags end in -20).
+affiliate_tag: "CHANGE-ME-20"
+
+# Delivery ZIP used for all price/location checks.
+zip_code: "10001"
+
+# How many products to save per category.
+products_per_category: 50
+
+# Amazon "virtual location" cookie pair must match; this is handled for you.
+# Amazon domain to scrape. US: www.amazon.com
+marketplace: "www.amazon.com"
+currency: "USD"
+
+# --- Scraping behaviour ------------------------------------------------------
+engine: "requests"         # requests | browser (needs requirements-browser) | auto
+max_pages_per_category: 8  # search pages to crawl while looking for 50 products
+detail_concurrency: 4      # parallel product-detail requests (descriptions)
+request_delay: 1.2         # base delay between requests in seconds
+timeout: 25.0              # per-request timeout in seconds
+retries: 3                 # retries per request on transient failures
+fetch_descriptions: true   # visit each product page for description + price
+description_limit: 1200    # max characters saved per description
+include_sponsored: false   # keep sponsored search results?
+sort: "featured"           # featured | price-asc | price-desc | rating | newest
+
+# --- Session / politeness ----------------------------------------------------
+# Leave empty to use the built-in browser user agent and no proxy.
+user_agent: ""
+proxy_url: ""
+# Optional Netscape-format cookies.txt exported from a logged-in browser.
+cookies_file: ""
+
+# --- Output ------------------------------------------------------------------
+# Leave empty to auto-generate output/amazon_catalog_<timestamp>.xlsx
+output_path: ""
+# Checkpoint file so interrupted runs can resume. Empty = <output>.state.json
+state_path: ""
+
+# --- Categories --------------------------------------------------------------
+# Each entry needs a `name` plus one of:
+#   keyword — search terms on Amazon (most reliable)
+#   id      — Amazon browse node, e.g. "172282" for Electronics
+#   url     — a full https:// search/category URL (highest priority)
+#
+# Edit / add / remove freely. 50 products are collected per entry.
+categories:
+  - name: Electronics
+    keyword: "electronics"
+
+  - name: Computers & Accessories
+    keyword: "computer accessories"
+
+  - name: Cell Phones & Accessories
+    keyword: "cell phone accessories"
+
+  - name: Home & Kitchen
+    keyword: "home and kitchen"
+
+  - name: Kitchen & Dining
+    keyword: "kitchen dining"
+
+  - name: Health & Household
+    keyword: "health and household"
+
+  - name: Beauty & Personal Care
+    keyword: "beauty personal care"
+
+  - name: Sports & Outdoors
+    keyword: "sports outdoors"
+
+  - name: Toys & Games
+    keyword: "toys and games"
+
+  - name: Pet Supplies
+    keyword: "pet supplies"
+
+  - name: Office Products
+    keyword: "office products"
+
+  - name: Tools & Home Improvement
+    keyword: "tools home improvement"
+
+  - name: Clothing, Shoes & Jewelry
+    keyword: "clothing shoes jewelry"
+
+  - name: Baby Products
+    keyword: "baby products"
+
+  - name: Automotive
+    keyword: "automotive accessories"
+
+  - name: Musical Instruments
+    keyword: "musical instruments"
+
+  - name: Grocery & Gourmet Food
+    keyword: "grocery gourmet food"
+
+  - name: Video Games
+    keyword: "video games"
+
+  - name: Books
+    keyword: "books"
+
+  - name: Industrial & Scientific
+    keyword: "industrial scientific"

@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+build/
+dist/
+
+# Test / tooling caches
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Generated output
+output/
+*.partial.xlsx
+
+# Local secrets / config overrides
+.env
+cookies.txt
+cookies.json
+.netrc
+
+# Local working config (contains your affiliate tag)
+config.yaml

@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "amazon-catalog"
+version = "1.0.0"
+description = "Build an affiliate-ready Amazon product catalog (Excel) from category search pages."
+readme = "README.md"
+requires-python = ">=3.9"
+dependencies = [
+    "beautifulsoup4>=4.12",
+    "lxml>=5.0",
+    "openpyxl>=3.1",
+    "PyYAML>=6.0",
+    "requests>=2.31",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
+browser = ["playwright>=1.40"]
+
+[project.scripts]
+amazon-catalog = "amazon_catalog.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["amazon_catalog*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
