@@ -26,37 +26,61 @@ The workbook also includes a **Summary** sheet (run stats, per-category counts, 
 
 ## Quick start
 
+### Windows (cmd / PowerShell)
+
+Double-click **`setup.bat`** once, or run it from a terminal in the project folder:
+
+```bat
+C:\Users\you\Downloads\Prince> setup.bat
+```
+
+It creates a `.venv`, installs dependencies, and copies `config\config.example.yaml` to `config.yaml`.
+Then **open `config.yaml` in Notepad and replace `CHANGE-ME-20` with your Associates tag** (`mytag-20`),
+and start the run:
+
+```bat
+run.bat -v
+```
+
+`run.bat` handles everything: it uses the virtualenv if present, falls back to system Python, and
+prints the exit code. Preview the workbook layout first (no scraping, no network):
+
+```bat
+run.bat --demo --tag demo-20 --limit 5
+```
+
+> **Common Windows mistakes**
+> * `'cp' is not recognized` — `cp` is a Linux/macOS command. In cmd use
+>   `copy config\config.example.yaml config.yaml` (or just run `setup.bat`, which does it for you). In PowerShell: `copy` works too, or `Copy-Item`.
+> * `No module named 'amazon_catalog'` — you ran Python from a folder other than the project root.
+>   Either `cd` into the project folder first, or launch through `run.py` / `run.bat`, which work from anywhere:
+>   ```bat
+>   python C:\Users\you\Downloads\Prince\run.py --demo --tag demo-20
+>   ```
+> * `python` opens the Microsoft Store — install Python 3.9+ from <https://www.python.org/downloads/>
+>   and tick **"Add python.exe to PATH"**.
+
+### macOS / Linux
+
 ```bash
-# 1. Install
-python -m venv .venv && source .venv/bin/activate    # Windows: .venv\Scripts\activate
+python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-
-# 2. Create your config and add your Associates tag
-cp config/config.example.yaml config.yaml
-#   edit config.yaml -> affiliate_tag: "yourtag-20"
-
-# 3. Run
-python -m amazon_catalog.cli --config config.yaml -v
+cp config/config.example.yaml config.yaml     # then set affiliate_tag: "yourtag-20"
+python run.py -v
 ```
 
 That's it — the catalog lands in `output/amazon_catalog_<timestamp>.xlsx`.
 
-**No config file?** Run straight from the CLI:
+**No config file?** Pass the tag directly instead:
 
-```bash
-python -m amazon_catalog.cli --tag yourtag-20 --zip 10001 --limit 50
-```
-
-**Preview the Excel layout without scraping** (uses sample data, no network):
-
-```bash
-python -m amazon_catalog.cli --demo --tag demo-20 --limit 5
+```bat
+run.bat --tag yourtag-20 --zip 10001 --limit 50
 ```
 
 **Small live test** — one category, 10 products, before committing to the full run:
 
-```bash
-python -m amazon_catalog.cli --tag yourtag-20 --limit 10 --categories Electronics -v
+```bat
+run.bat --tag yourtag-20 --limit 10 --categories Electronics -v
 ```
 
 ---
@@ -211,15 +235,17 @@ amazon_catalog/
   engines.py    engine factory (requests | browser | auto)
   demo.py       sample-data generator for previews
 config/config.example.yaml   template config with 20 categories
+run.py                       launcher that works from any directory
+setup.bat / run.bat          Windows one-time setup and runner
 scripts/smoke_test.py        end-to-end test against a local mock Amazon server
-tests/                       44 pytest tests with saved HTML fixtures
+tests/                       45 pytest tests with saved HTML fixtures
 ```
 
 ## Development
 
 ```bash
 pip install -r requirements-dev.txt
-python -m pytest -q                 # 44 tests, no network
+python -m pytest -q                 # 45 tests, no network
 python scripts/smoke_test.py        # full pipeline against a mock server
 ```
 
@@ -234,5 +260,6 @@ When Amazon changes its markup, save a real page into `tests/fixtures/`, point a
 | `only N of 50 products…` | Raise `max_pages_per_category`, or the keyword has few results (status `partial` is expected for narrow niches) |
 | Empty descriptions | Ensure `fetch_descriptions: true`; run with `-vv` to see per-ASIN detail errors |
 | ZIP reports "rejected" | US prices are national — catalog is fine. For a hard confirmation, pass `--cookies` from a browser already set to 10001 |
-| `No module named amazon_catalog` | Run from the repo root, or `pip install -e .` |
+| `'cp' is not recognized` (Windows) | Use `copy config\config.example.yaml config.yaml`, or run `setup.bat` |
+| `No module named amazon_catalog` | You're in the wrong folder. Use `run.bat` / `python run.py` (work from anywhere), or `cd` to the project root |
 | Playwright error | `pip install -r requirements-browser.txt && playwright install chromium` |

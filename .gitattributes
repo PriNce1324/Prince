@@ -1,0 +1,10 @@
+# Windows batch files must keep CRLF line endings; cmd.exe can misparse LF-only files.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Python and docs stay LF everywhere.
+*.py   text eol=lf
+*.md   text eol=lf
+*.yaml text eol=lf
+*.yml  text eol=lf
+*.html text eol=lf
