@@ -27,6 +27,15 @@ DEFAULT_CURRENCY = "USD"
 DOMAIN_RE = re.compile(r"^[a-z0-9.-]+\.amazon\.[a-z.]+$", re.IGNORECASE)
 TAG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{1,79}$")
 
+# Tags shipped in the template. Treated as "not filled in yet" so a run can never
+# silently produce affiliate links that don't track.
+PLACEHOLDER_TAGS = {
+    "CHANGE-ME-20",
+    "CHANGEME-20",
+    "YOURTAG-20",
+    "YOUR-TAG-20",
+}
+
 
 class ConfigError(ValueError):
     """Raised when user configuration is invalid."""
@@ -126,6 +135,12 @@ class ScriptConfig:
             raise ConfigError(
                 f"affiliate_tag {self.affiliate_tag!r} looks invalid; expected "
                 "letters/digits/hyphens like 'mytag-20'."
+            )
+        if self.affiliate_tag in PLACEHOLDER_TAGS:
+            raise ConfigError(
+                f"affiliate_tag is still the placeholder {self.affiliate_tag!r}. "
+                "Open config.yaml and replace it with your real Amazon Associates "
+                "tag (e.g. 'mytag-20'), then run again."
             )
 
 

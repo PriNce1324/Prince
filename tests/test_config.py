@@ -48,6 +48,17 @@ def test_requires_affiliate_tag(tmp_path):
         load_config(write_config(tmp_path, affiliate_tag=""))
 
 
+def test_rejects_unedited_placeholder_tag(tmp_path):
+    """The shipped template tag must never produce silently broken links."""
+    with pytest.raises(ConfigError, match="still the placeholder"):
+        load_config(write_config(tmp_path, affiliate_tag="CHANGE-ME-20"))
+
+
+def test_demo_tag_is_allowed(tmp_path):
+    config = load_config(write_config(tmp_path, affiliate_tag="demo-20"))
+    assert config.affiliate_tag == "demo-20"
+
+
 def test_rejects_bad_tag(tmp_path):
     with pytest.raises(ConfigError, match="looks invalid"):
         load_config(write_config(tmp_path, affiliate_tag="tag with spaces!"))
