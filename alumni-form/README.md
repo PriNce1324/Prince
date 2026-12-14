@@ -2,116 +2,133 @@
 
 *(formerly Allied School, Kot Sultan)*
 
-Everything here collects former-student details and saves each submission straight
-into a Google Sheet.
+Bilingual **English + Urdu** form that collects former-student details and saves
+every submission straight into a Google Sheet.
 
 ---
 
-## What already exists
+## ⚠️ Your form already exists — here is how to add the Urdu
 
-**The response spreadsheet** (created and formatted):
+The spreadsheet already shows a live `Form Responses 1` tab, so the English form is
+built and working. Do **not** run `createAlumniForm()` again — instead:
+
+1. Open your script project (https://script.google.com/home → your project, or the
+   `Extensions → Apps Script` route if you saved it near the sheet).
+2. `Ctrl+A` to select all the old code, delete it, paste the new
+   [`Code.gs`](Code.gs) in full, press **Save** 💾.
+3. In the function dropdown choose **`addUrduToExistingForm`** and press **Run** ▶.
+4. Approve permissions if Google asks again.
+
+That rewrites each question title, help text, the description and the thank-you
+message in both languages — **same live link, no lost responses, safe to run twice.**
+
+If you would rather start over with a clean form: run `resetSetup()`, then
+`createAlumniForm()`, and delete the old form from Drive.
+
+---
+
+## What exists
+
+**Response spreadsheet** (live and receiving answers):
 
 https://docs.google.com/spreadsheets/d/1dJql4UyKpzklKzaS-v7bX26JqaVh6fNMV6_nu-PgeNM/edit
 
-It is titled *“Aventus International School, Kot Sultan — Alumni Data”* and its
-`Read Me` tab holds the same instructions you are reading here.
+**Form build script:** [`Code.gs`](Code.gs)
 
-**The form build script:** [`Code.gs`](Code.gs) — creates the Google Form, writes all
-six questions, checks the mobile number format, links the form to the spreadsheet
-above, and formats the response tab.
+| Function | What it does |
+|---|---|
+| `createAlumniForm()` | Builds a brand-new bilingual form, links it to the sheet, formats it |
+| `addUrduToExistingForm()` | Adds the Urdu text to the form that already exists |
+| `resetSetup()` | Forgets the form so `createAlumniForm()` can build a fresh one |
 
-> A Google Form cannot be created directly through the Drive/Sheets integration this
-> workspace has, so the form itself is created by your own Google account with one
-> copy-paste step. No installation, no cost, about two minutes.
-
----
-
-## Create the form (one time, ~2 minutes)
-
-1. Open **https://script.google.com/home/projects/create**
-2. Delete the sample `myFunction` code.
-3. Open [`Code.gs`](Code.gs), copy **all** of it, paste it in, press **Save** 💾.
-4. In the toolbar dropdown pick **`createAlumniForm`** and press **Run** ▶.
-5. Google asks permission → **Review permissions → choose your account → Advanced →
-   Go to project (unsafe) → Allow**. This is normal for your own scripts; it only
-   lets the script build your form and write to your sheet.
-6. The first run finishes in a few seconds. The log (**View → Execution log**) shows:
-
-   - **LIVE LINK** — share this with alumni (WhatsApp, Facebook, school page, QR code)
-   - **EDIT LINK** — only for the school, to change questions
-   - where the responses are saved
-
-The links are also written into the `Read Me` tab of the spreadsheet, so you can
-always find them again.
-
-Running the script twice will **not** create a second form — it just prints the same
-links. To deliberately start over, run `resetSetup()` first.
+> A Google Form cannot be created through the Drive/Sheets integration this workspace
+> has, so the form is built by your own Google account with one copy-paste step.
 
 ---
 
-## The form as it will be created
+## Create a form from scratch (only if you deleted the old one)
 
-**Title:** Aventus International School, Kot Sultan — Alumni Data
+1. **https://script.google.com/home/projects/create**
+2. Delete the sample `myFunction` code, paste all of [`Code.gs`](Code.gs), press **Save**.
+3. Pick **`createAlumniForm`** → **Run**.
+4. **Review permissions → your account → Advanced → Go to project (unsafe) → Allow.**
+   Normal for your own scripts; it only lets the script build the form and write to
+   your sheet.
+5. **View → Execution log** shows the **LIVE LINK** (share this), the **EDIT LINK**
+   (school only) and the response tab. Both links are also written into the
+   spreadsheet's `Read Me` tab.
 
-**Description:** a short welcome that mentions both the Allied School and Aventus
-International names, explains that the data is only used to stay in touch, and says
-it takes under two minutes.
+---
 
-| # | Question | Type | Required |
-|---|----------|------|----------|
-| 1 | Student name | Short answer | Yes |
-| 2 | In which year were you a student here? | Short answer *(accepts `2016` or `2013–2017`)* | Yes |
-| 3 | What are you doing now? | Short answer | Yes |
-| 4 | Current institute, university or organisation | Short answer | No |
-| 5 | Any achievement you are proud of? | Paragraph | No |
-| 6 | Mobile number | Short answer, **format-checked** | Yes |
+## How the bilingual questions look
 
-Mobile numbers are accepted as `0300-1234567`, `03001234567`, `+923001234567`,
-`00923001234567` or `923001234567` — anything else is rejected with a friendly
-message, so you get clean numbers in the sheet.
+Google Forms has no built-in language switcher, so each question carries both
+languages on the same line — English first, then Urdu — and the help text gives the
+Urdu version underneath.
 
-**Confirmation message:** thanks the respondent and asks them to forward the form to
-other alumni.
+| # | Question | اردو | Type | Required |
+|---|----------|------|------|----------|
+| 1 | Student name | طالب علم کا نام | Short answer | Yes |
+| 2 | In which year were you a student here? | آپ یہاں کس سال کے طالب علم تھے؟ | Short answer | Yes |
+| 3 | What are you doing now? | اب آپ کیا کر رہے ہیں؟ | Short answer | Yes |
+| 4 | Current institute, university or organisation | موجودہ ادارہ، یونیورسٹی یا کمپنی | Short answer | No |
+| 5 | Any achievement you are proud of? | کوئی ایسی کامیابی جس پر آپ کو فخر ہے؟ | Paragraph | No |
+| 6 | Mobile number | موبائل نمبر | Short answer, checked | Yes |
 
-**Responses:** saved automatically to a tab named `Form Responses 1` inside the
-spreadsheet above — timestamp plus the six answers, header row frozen and bold,
-columns sized so the achievement text is readable.
+On screen a question reads:
+
+> **Student name / طالب علم کا نام**
+> Your full name as it was written in the school register.
+> اپنا پورا نام لکھیں جیسا اسکول کے رجسٹر میں درج تھا۔
+
+The form title, the welcome description and the thank-you message are bilingual too.
+
+**Mobile numbers** are accepted as `0300-1234567`, `03001234567`, `+923001234567`,
+`00923001234567` or `923001234567`; anything else is refused with a bilingual
+message, so the sheet only ever gets real numbers.
+
+---
+
+## Responses
+
+Saved automatically to the `Form Responses 1` tab: timestamp + the six answers.
+
+- The header row is frozen and the columns are widened so the achievement text is
+  readable.
+- Column headings are the question titles, and the tab is a Google *typed table*, so
+  **the script never writes into row 1** — editing those header cells makes Sheets
+  reject the whole operation. Rename them by hand in the UI if you prefer shorter
+  names; new responses keep arriving underneath either way.
 
 ---
 
 ## Sharing tips
 
-- The script opens the form to **“anyone with the link”**, so alumni without a
-  Google account can still fill it.
+- The script opens the form to **“anyone with the link”**, so alumni without a Google
+  account can still fill it.
 - Put the live link in the school's WhatsApp groups and Facebook page.
 - For posters, paste the live link into any free QR-code generator.
-- Check the spreadsheet once a week; nothing needs to be copied by hand.
+- Check the spreadsheet once a week; nothing needs copying by hand.
 
 ---
 
 ## If you would rather build the form by hand
 
-Same result, no script — go to **https://forms.new** and add:
-
-1. *Student name* — short answer, required
-2. *In which year were you a student here?* — short answer, required,
-   description: “Final year, e.g. 2016 — or a range such as 2013–2017.”
-3. *What are you doing now?* — short answer, required
-4. *Current institute, university or organisation* — short answer, not required
-5. *Any achievement you are proud of?* — paragraph, not required
-6. *Mobile number* — short answer, required → ⋮ → **Response validation** →
-   *Regular expression* → `^(\+92|0092|92|0)?3[0-9]{2}[- ]?[0-9]{7}$`
-
-Then open the **Responses** tab of the form → link it to a new or existing
-spreadsheet. Use *“Aventus International School, Kot Sultan — Alumni Data”* as the
-title so it matches this one.
+**https://forms.new**, then for each row of the table above use
+`English title / Urdu title` as the question text and add the Urdu help text below.
+For the mobile number: ⋮ → **Response validation** → *Regular expression* →
+`^(\+92|0092|92|0)?3[0-9]{2}[- ]?[0-9]{7}$`.
+Then open the **Responses** tab → link it to a spreadsheet named *“Aventus
+International School, Kot Sultan — Alumni Data”* so it matches this one.
 
 ---
 
 ## Ideas for later
 
-- **Add an email or WhatsApp column**: in `Code.gs`, copy the block for the institute
-  question, change the title, then run `resetSetup()` and `createAlumniForm()` again.
-- **City / country column**: same pattern, one more `form.addTextItem()`.
-- **Sorted view**: in the spreadsheet, use *Data → Create a filter view* so the tidy
+- **Email or WhatsApp column**: add one more entry to the `QUESTIONS` array in
+  `Code.gs` (copy an existing block, change `en`, `ur`, both help texts), then run
+  `resetSetup()` and `createAlumniForm()`.
+- **Full Urdu form**: change `bilingualTitle()` to return only `q.ur` if you ever want
+  a purely Urdu version for older alumni.
+- **Sorted view**: in the spreadsheet use *Data → Create a filter view*, so the tidy
   list stays separate from the raw responses.
