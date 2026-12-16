@@ -5,10 +5,16 @@
     "new_links_appear": "top"
   },
   "amazon": {
-    "tag": "",
+    "tag": "topreview0a3e-20",
     "marketplace": "com"
   },
-  "social": {},
+  "social": {
+    "pinterest": "",
+    "instagram": "",
+    "facebook": "",
+    "tiktok": "",
+    "youtube": ""
+  },
   "meta": {
     "access_token": "",
     "page_id": "",

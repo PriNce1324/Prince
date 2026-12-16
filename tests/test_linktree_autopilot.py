@@ -91,7 +91,10 @@ def test_seeded_catalog_and_collections_load():
     assert len(ids) == len(set(ids)), "collection ids must be unique"
     config = load_config(ROOT / "config.json")
     assert config["linktree"]["handle"] == "amazonfi"
-    assert config["amazon"]["tag"] == ""  # owner's own tag is filled in, never copied
+    assert config["amazon"]["tag"] == "topreview0a3e-20"
+    assert set(config["social"]) == {"pinterest", "instagram", "facebook",
+                                     "tiktok", "youtube"}, \
+        "all five social buttons are configured (URLs may be empty until filled)"
     assert "everbliss" not in json.dumps(config), \
         "the example page's tag/socials must not leak into our config"
 
@@ -309,7 +312,7 @@ def test_auto_refuses_without_associates_tag(monkeypatch, tmp_path, capsys):
     monkeypatch.setenv("LINKTREE_PASSWORD", "secret")
     monkeypatch.delenv("AMAZON_AFFILIATE_TAG", raising=False)
     cfg = json.loads((ROOT / "config.json").read_text(encoding="utf-8"))
-    assert cfg["amazon"]["tag"] == ""  # repo config ships unfilled on purpose
+    cfg["amazon"]["tag"] = ""  # simulate an unfilled Associates tag
     cfg_path = tmp_path / "config.json"
     cfg_path.write_text(json.dumps(cfg), encoding="utf-8")
     rc = auto_mod.main([

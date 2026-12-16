@@ -151,6 +151,10 @@ B00006JSUA,,Lodge 10.25-inch Cast Iron Skillet,kitchen,publish,2,,Seasonal ancho
 Add themed buttons in `collections.json` (id, title, emoji, Amazon `search`
 query, hashtags). The daily featured rotation picks them up automatically.
 
+Social follow buttons live in `config.json → social` — fill in your five URLs
+(Pinterest / Instagram / Facebook / TikTok / YouTube) and they render at the
+bottom of every plan. Empty URL = that button is skipped.
+
 ---
 
 ## Compliance
