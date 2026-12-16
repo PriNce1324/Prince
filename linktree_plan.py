@@ -4,10 +4,14 @@ Turns the product catalog + themed collections into the exact ordered list of
 buttons that should sit on the Linktree profile:
 
     1. the featured collection of the day (rotates daily)
-    2. that collection's products (budgeted)
-    3. every other collection
-    4. remaining products up to the daily budget
-    5. social links (Pinterest / Instagram / Facebook / TikTok / YouTube)
+    2. products — featured collection's picks first, then round-robin across
+       every collection, up to the product budget (products come BEFORE
+       collection buttons: the page is product-first)
+    3. collection buttons fill whatever slots are left (rotated daily)
+    4. social links (Pinterest / Instagram / Facebook / TikTok / YouTube)
+
+    The whole plan is capped at `schedule.max_total_buttons` (default 30):
+    products get priority, collections are the fillers, socials are reserved.
 
 Everything here is pure logic: no network, no Playwright — fully unit-testable.
 """
@@ -27,7 +31,7 @@ DEFAULT_COLLECTIONS_FILE = Path("collections.json")
 DEFAULT_CATALOG_FILE = Path("catalog/products.csv")
 
 MAX_TITLE = 40          # Linktree button titles stay short & scannable
-MAX_PLAN_LINKS = 60     # soft ceiling; the profile should not become a wall
+MAX_PLAN_LINKS = 100    # sanity ceiling; the real cap is schedule.max_total_buttons
 
 SOCIAL_ORDER = ["pinterest", "instagram", "facebook", "tiktok", "youtube"]
 SOCIAL_LABELS = {
@@ -166,9 +170,17 @@ def build_plan(
     tag = amazon.get("tag") or ""
     marketplace = amazon.get("marketplace") or "com"
     schedule = config.get("schedule") or {}
-    max_products = int(schedule.get("max_products_on_linktree", 8))
-    featured_products = int(schedule.get("featured_products_per_day", 3))
+    max_total = int(schedule.get("max_total_buttons", 30))
     include_social = bool((config.get("linktree") or {}).get("include_social_links", True))
+    socials = social_items(config) if include_social else []
+    # Products get priority: budget = whatever is left after the featured
+    # button and the reserved social buttons, never more than max_products.
+    product_budget = min(
+        int(schedule.get("max_products_on_linktree", 25)),
+        max(0, max_total - 1 - len(socials)),
+    )
+    featured_products = min(int(schedule.get("featured_products_per_day", 3)),
+                            product_budget)
 
     collections = collections_cfg.get("collections") or []
     by_id = {c["id"]: c for c in collections if c.get("id")}
@@ -187,7 +199,8 @@ def build_plan(
         featured_id,
     ))
 
-    # 2) featured collection's products (rotated by date, budgeted)
+    # 2) products — featured collection's picks first, then round-robin
+    #    across every collection, up to the product budget
     featured_rows = rotate(grouped.get(featured_id, []), day.toordinal())
     product_count = 0
     for row in featured_rows:
@@ -196,19 +209,6 @@ def build_plan(
         items.append(_product_item(row, tag, marketplace))
         product_count += 1
 
-    # 3) every other collection, in configured order
-    for collection in collections:
-        cid = collection.get("id")
-        if not cid or cid == featured_id:
-            continue
-        items.append(LinkItem(
-            "collection",
-            short_title(collection["title"], MAX_TITLE),
-            collection_link(collection, tag, marketplace),
-            cid,
-        ))
-
-    # 4) remaining products round-robin across collections up to the budget
     queues = []
     for collection in collections:
         cid = collection.get("id")
@@ -221,17 +221,29 @@ def build_plan(
             rows = rotate(rows, day.toordinal())
         if rows:
             queues.append(list(rows))
-    while product_count < max_products and any(queues):
+    while product_count < product_budget and any(queues):
         for queue in queues:
-            if product_count >= max_products:
+            if product_count >= product_budget:
                 break
             if queue:
                 items.append(_product_item(queue.pop(0), tag, marketplace))
                 product_count += 1
 
-    # 5) social links last
-    if include_social:
-        items.extend(social_items(config))
+    # 3) collection buttons fill the leftover slots — rotated daily so the
+    #    page shows a changing slice of the themed collections
+    others = [c for c in collections if c.get("id") and c["id"] != featured_id]
+    for collection in rotate(others, day.toordinal()):
+        if len(items) + 1 + len(socials) > max_total:
+            break
+        items.append(LinkItem(
+            "collection",
+            short_title(collection["title"], MAX_TITLE),
+            collection_link(collection, tag, marketplace),
+            collection["id"],
+        ))
+
+    # 4) social links last (their slots were reserved in the budget above)
+    items.extend(socials)
 
     return _dedupe(items)
 

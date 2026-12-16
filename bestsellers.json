@@ -1,0 +1,77 @@
+{
+  "comment": "Amazon Best Sellers departments auto-imported into catalog/products.csv. Each entry maps a department to one Linktree collection id from collections.json. Top N per department = config.json -> import.limit_per_category.",
+  "categories": [
+    {
+      "id": "home-garden",
+      "name": "Home & Kitchen",
+      "url": "https://www.amazon.com/Best-Sellers-Home-Kitchen/zgbs/home-garden",
+      "collection": "living-room"
+    },
+    {
+      "id": "kitchen",
+      "name": "Kitchen & Dining",
+      "url": "https://www.amazon.com/Best-Sellers-Kitchen-Dining/zgbs/kitchen",
+      "collection": "kitchen"
+    },
+    {
+      "id": "appliances",
+      "name": "Appliances",
+      "url": "https://www.amazon.com/Best-Sellers-Appliances/zgbs/appliances",
+      "collection": "kitchen"
+    },
+    {
+      "id": "hi",
+      "name": "Tools & Home Improvement",
+      "url": "https://www.amazon.com/Best-Sellers-Tools-Home-Improvement/zgbs/hi",
+      "collection": "tools"
+    },
+    {
+      "id": "beauty",
+      "name": "Beauty & Personal Care",
+      "url": "https://www.amazon.com/Best-Sellers-Beauty-Personal-Care/zgbs/beauty",
+      "collection": "beauty"
+    },
+    {
+      "id": "sporting-goods",
+      "name": "Sports & Outdoors",
+      "url": "https://www.amazon.com/Best-Sellers-Sports-Outdoors/zgbs/sporting-goods",
+      "collection": "outdoor"
+    },
+    {
+      "id": "lawn-garden",
+      "name": "Patio, Lawn & Garden",
+      "url": "https://www.amazon.com/Best-Sellers-Patio-Lawn-Garden/zgbs/lawn-garden",
+      "collection": "outdoor"
+    },
+    {
+      "id": "toys-and-games",
+      "name": "Toys & Games",
+      "url": "https://www.amazon.com/Best-Sellers-Toys-Games/zgbs/toys-and-games",
+      "collection": "games"
+    },
+    {
+      "id": "electronics",
+      "name": "Electronics",
+      "url": "https://www.amazon.com/Best-Sellers-Electronics/zgbs/electronics",
+      "collection": "tech"
+    },
+    {
+      "id": "pc",
+      "name": "Computers & Accessories",
+      "url": "https://www.amazon.com/Best-Sellers-Computers-Accessories/zgbs/pc",
+      "collection": "tech"
+    },
+    {
+      "id": "hpc",
+      "name": "Health & Household",
+      "url": "https://www.amazon.com/Best-Sellers-Health-Household/zgbs/hpc",
+      "collection": "fitness"
+    },
+    {
+      "id": "office-products",
+      "name": "Office Products",
+      "url": "https://www.amazon.com/Best-Sellers-Office-Products/zgbs/office-products",
+      "collection": "tech"
+    }
+  ]
+}
