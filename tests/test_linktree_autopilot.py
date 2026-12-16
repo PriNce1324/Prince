@@ -12,6 +12,7 @@ ROOT = HERE.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+import amazon_import  # noqa: E402
 import amazon_link  # noqa: E402
 import linktree_autopilot as auto_mod  # noqa: E402
 from linktree_plan import (  # noqa: E402
@@ -25,12 +26,6 @@ from linktree_plan import (  # noqa: E402
     short_title,
     social_items,
     validate_plan,
-)
-from social_captions import (  # noqa: E402
-    IG_MAX_CHARS,
-    daily_post,
-    facebook_caption,
-    instagram_caption,
 )
 
 
@@ -81,7 +76,7 @@ def test_product_url_without_tag_omits_param():
 
 # -------------------------------------------------------------------- loaders
 
-def test_seeded_catalog_and_collections_load():
+def test_seeded_repo_config_and_catalog_load():
     catalog = load_catalog(ROOT / "catalog" / "products.csv")
     assert len(catalog) == 8
     assert all(r["asin"] for r in catalog)
@@ -93,10 +88,17 @@ def test_seeded_catalog_and_collections_load():
     assert config["linktree"]["handle"] == "amazonfi"
     assert config["amazon"]["tag"] == "topreview0a3e-20"
     assert set(config["social"]) == {"pinterest", "instagram", "facebook",
-                                     "tiktok", "youtube"}, \
-        "all five social buttons are configured (URLs may be empty until filled)"
+                                     "tiktok", "youtube"}
+    # Linktree-only: publishing config must be gone
+    assert "meta" not in config and "disclosure" not in config
     assert "everbliss" not in json.dumps(config), \
         "the example page's tag/socials must not leak into our config"
+    # product-first budget
+    assert config["schedule"]["max_products_on_linktree"] == 25
+    assert config["schedule"]["max_total_buttons"] == 30
+    # importer config
+    assert config["import"]["limit_per_category"] == 8
+    assert config["import"]["max_catalog_rows"] == 200
 
 
 def test_load_catalog_skips_unpublished(tmp_path):
@@ -136,11 +138,12 @@ def _mini_world():
          "status": "publish", "priority": "3", "image_url": "", "note": ""},
     ]
     config = {
-        "linktree": {"handle": "everblisslifestyle", "include_social_links": True},
-        "amazon": {"tag": "everblisslife-20", "marketplace": "com"},
-        "social": {"instagram": "https://instagram.com/everblisslifestyle",
-                   "facebook": "https://www.facebook.com/share/1HZ2mDKC5R/"},
-        "schedule": {"max_products_on_linktree": 4, "featured_products_per_day": 2},
+        "linktree": {"handle": "amazonfi", "include_social_links": True},
+        "amazon": {"tag": "topreview0a3e-20", "marketplace": "com"},
+        "social": {"instagram": "https://instagram.com/x",
+                   "facebook": "https://facebook.com/x"},
+        "schedule": {"max_products_on_linktree": 4, "max_total_buttons": 30,
+                     "featured_products_per_day": 2},
     }
     return catalog, collections, config
 
@@ -157,7 +160,7 @@ def test_featured_for_date_is_stable_and_rotates():
         featured_for_date(collections, day)
 
 
-def test_build_plan_order_and_budget():
+def test_build_plan_is_product_first_and_valid():
     catalog, collections, config = _mini_world()
     day = date(2026, 12, 16)
     plan = build_plan(catalog, collections, config, featured_id="kitchen", day=day)
@@ -165,24 +168,23 @@ def test_build_plan_order_and_budget():
     assert plan[0].kind == "featured"
     assert plan[0].collection_id == "kitchen"
     assert "⭐" in plan[0].title
-    # featured products right after the featured button, within budget
-    products = [i for i in plan if i.kind == "product"]
-    assert 0 < len(products) <= 4
+    # products come BEFORE any other collection button
+    product_idx = [i for i, x in enumerate(plan) if x.kind == "product"]
+    collection_idx = [i for i, x in enumerate(plan) if x.kind == "collection"]
+    assert product_idx and collection_idx
+    assert max(product_idx) < min(collection_idx)
     assert plan[1].kind == "product"
-    # every collection appears exactly once
-    collection_ids = [i.collection_id for i in plan if i.kind in ("featured", "collection")]
-    assert sorted(collection_ids) == ["bedding", "kitchen", "tech"]
     # social links come last
     assert plan[-1].kind == "social" and plan[-2].kind == "social"
     # no duplicate urls
     urls = [i.url for i in plan]
     assert len(urls) == len(set(urls))
     # all Amazon product links are tagged
-    for item in products:
-        assert "tag=everblisslife-20" in item.url
+    for i in product_idx:
+        assert "tag=topreview0a3e-20" in plan[i].url
 
 
-def test_build_plan_max_products_respected():
+def test_build_plan_respects_product_budget():
     catalog, collections, config = _mini_world()
     config["schedule"]["max_products_on_linktree"] = 2
     plan = build_plan(catalog, collections, config, featured_id="tech",
@@ -190,8 +192,19 @@ def test_build_plan_max_products_respected():
     assert len([i for i in plan if i.kind == "product"]) <= 2
 
 
+def test_build_plan_total_cap_products_win():
+    """max_total_buttons is a hard cap; products keep their slots, collections yield."""
+    catalog, collections, config = _mini_world()
+    config["schedule"]["max_total_buttons"] = 6  # 1 featured + 3 products + 2 social
+    plan = build_plan(catalog, collections, config, featured_id="kitchen",
+                      day=date(2026, 12, 16))
+    assert len(plan) == 6
+    assert len([i for i in plan if i.kind == "product"]) == 3  # budget fully used
+    assert len([i for i in plan if i.kind == "collection"]) == 0  # no slots left
+    assert len([i for i in plan if i.kind == "social"]) == 2     # reserved
+
+
 def test_plan_fingerprint_changes_with_url():
-    day = date(2026, 12, 16)
     a = LinkItem("product", "Thing", "https://www.amazon.com/dp/B00006JSUA?tag=x")
     b = LinkItem("product", "Thing", "https://www.amazon.com/dp/B00006JSUA?tag=y")
     assert plan_fingerprint([a]) == plan_fingerprint([a])
@@ -225,61 +238,78 @@ def test_short_title_truncates_at_word_boundary():
     assert out.endswith("…")
 
 
-def test_social_items_order():
+def test_social_items_order_and_empty_urls_skipped():
     config = {"social": {"youtube": "https://youtube.com/x", "instagram": "https://ig/x",
-                         "pinterest": "https://pin/x"}}
+                         "pinterest": "", "facebook": "", "tiktok": ""}}
     items = social_items(config)
-    assert [i.title for i in items] == ["Pinterest", "Instagram", "YouTube"]
+    assert [i.title for i in items] == ["Instagram", "YouTube"]
 
 
-# ------------------------------------------------------------------ captions
+# ------------------------------------------------------------- Best Sellers import
 
-def test_instagram_caption_rules():
-    caption = instagram_caption(
-        "Cozy Kitchen Finds",
-        "everblisslifestyle",
-        ["kitchenfinds", "Amazon Finds"],
-        "As an Amazon Associate I earn from qualifying purchases.",
-        ["Lodge Skillet", "Sony Headphones"],
-    )
-    assert "link in bio" in caption
-    assert "#kitchenfinds" in caption
-    assert "#amazonfinds" in caption  # default tag kept
-    assert "As an Amazon Associate" in caption
-    assert len(caption) <= IG_MAX_CHARS
+def test_extract_asin_forms():
+    assert amazon_import.extract_asin("https://www.amazon.com/dp/B00006JSUA?tag=x") == "B00006JSUA"
+    assert amazon_import.extract_asin(
+        "https://www.amazon.com/gp/product/B09XS7JWHH/ref=something") == "B09XS7JWHH"
+    assert amazon_import.extract_asin(
+        "https://www.amazon.com/dp/b09hm94vds") == "B09HM94VDS"
+    assert amazon_import.extract_asin("https://www.amazon.com/s?k=see+more") is None
+    assert amazon_import.extract_asin("") is None
 
 
-def test_instagram_caption_stays_under_limit_with_many_tags():
-    tags = [f"tag{i}" for i in range(60)]
-    caption = instagram_caption("A Very Long Featured Collection Title Here", "h", tags,
-                                "Disclosure.", ["p1", "p2", "p3", "p4", "p5"])
-    assert len(caption) <= IG_MAX_CHARS
-    assert caption.count("#") <= 30
+def test_candidates_from_pairs_dedupe_limit_and_priority():
+    pairs = [
+        ("https://www.amazon.com/dp/B00006JSUA?th=1", "Lodge 10.25-inch Cast Iron Skillet"),
+        ("https://www.amazon.com/dp/B00006JSUA?th=1", "Lodge Skillet duplicate card"),
+        ("https://www.amazon.com/s?k=see+more", "See more"),          # no ASIN
+        ("https://www.amazon.com/dp/B09XS7JWHH", "x"),               # title too short
+        ("https://www.amazon.com/dp/B09HM94VDS", "Logitech MX Master 3S Mouse"),
+    ]
+    seen: set[str] = set()
+    rows = amazon_import.candidates_from_pairs(
+        pairs, collection="tech", category_name="Electronics",
+        seen=seen, limit=5, imported_on="2026-12-16")
+    assert [r["title"] for r in rows] == [
+        "Lodge 10.25-inch Cast Iron Skillet", "Logitech MX Master 3S Mouse"]
+    assert rows[0]["collection"] == "tech"
+    assert rows[0]["status"] == "publish"
+    assert rows[0]["priority"] == "50"          # manual rows keep their lower priority
+    assert "auto-imported 2026-12-16" in rows[0]["note"]
+    assert "B00006JSUA" in seen and "B09HM94VDS" in seen
+
+    # limit stops after N, and seen prevents cross-category re-imports
+    limited = amazon_import.candidates_from_pairs(
+        pairs, collection="kitchen", category_name="Kitchen",
+        seen=seen, limit=1, imported_on="2026-12-16")
+    assert limited == []
 
 
-def test_facebook_caption_contains_linktree_url():
-    caption = facebook_caption(
-        "Christmas Finds",
-        "https://linktr.ee/everblisslifestyle",
-        "As an Amazon Associate I earn from qualifying purchases.",
-        ["CATAN"],
-    )
-    assert "https://linktr.ee/everblisslifestyle" in caption
-    assert "As an Amazon Associate" in caption
-    assert "Christmas Finds" in caption
+def test_append_rows_and_existing_asins(tmp_path):
+    catalog = tmp_path / "products.csv"
+    row = {"asin": "B00006JSUA", "url": "", "title": "Skillet", "collection": "kitchen",
+           "status": "publish", "priority": "50", "image_url": "", "note": "auto"}
+    assert amazon_import.append_rows(catalog, [row]) == 1
+    assert amazon_import.append_rows(catalog, []) == 0
+    assert amazon_import.append_rows(catalog, [dict(row, asin="B09XS7JWHH")]) == 1
+    rows = amazon_import.read_catalog_rows(catalog)
+    assert len(rows) == 2
+    assert amazon_import.existing_asins(catalog) == {"B00006JSUA", "B09XS7JWHH"}
 
 
-def test_daily_post_shape():
-    catalog, collections, config = _mini_world()
-    day = date(2026, 12, 16)
-    plan = build_plan(catalog, collections, config, featured_id="kitchen", day=day)
-    post = daily_post(plan, config, collections, day, "https://linktr.ee/everblisslifestyle")
-    assert post["date"] == "2026-12-16"
-    assert post["featured_collection"] == "kitchen"
-    assert post["linktree_url"] == "https://linktr.ee/everblisslifestyle"
-    assert "link in bio" in post["instagram"]
-    assert "https://linktr.ee/everblisslifestyle" in post["facebook"]
-    assert len(post["hashtags"]) <= 30
+def test_bestsellers_categories_map_to_real_collections():
+    cats = amazon_import.load_categories(ROOT / "bestsellers.json")
+    assert len(cats) >= 10
+    collection_ids = {c["id"] for c in load_collections(ROOT / "collections.json")["collections"]}
+    for cat in cats:
+        assert cat["url"].startswith("https://www.amazon.com/")
+        assert "/zgbs/" in cat["url"], f"not a Best Sellers URL: {cat['url']}"
+        assert cat["collection"] in collection_ids, \
+            f"{cat['id']} maps to unknown collection {cat['collection']}"
+
+
+def test_load_categories_missing_file(tmp_path):
+    with pytest.raises(FileNotFoundError):
+        amazon_import.load_categories(tmp_path / "nope.json")
 
 
 # -------------------------------------------------------------- state & gate
@@ -306,7 +336,7 @@ def test_env_overrides_beat_config(monkeypatch):
 
 
 def test_auto_refuses_without_associates_tag(monkeypatch, tmp_path, capsys):
-    """No tag -> auto mode exits 3 before touching anything (commissions!)."""
+    """No tag -> auto mode exits 3 before scraping or syncing (commissions!)."""
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("LINKTREE_EMAIL", "owner@example.com")
     monkeypatch.setenv("LINKTREE_PASSWORD", "secret")
@@ -325,8 +355,28 @@ def test_auto_refuses_without_associates_tag(monkeypatch, tmp_path, capsys):
     assert "Associates tag" in capsys.readouterr().out
 
 
-def test_seeded_repo_end_to_end_rehearsal(capsys):
-    """Full plan + captions from the real committed files must validate clean."""
+def test_auto_refuses_without_linktree_credentials(monkeypatch, tmp_path, capsys):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("LINKTREE_EMAIL", raising=False)
+    monkeypatch.delenv("LINKTREE_PASSWORD", raising=False)
+    monkeypatch.delenv("LINKTREE_COOKIES_JSON", raising=False)
+    cfg_path = tmp_path / "config.json"
+    cfg_path.write_text((ROOT / "config.json").read_text(encoding="utf-8"),
+                        encoding="utf-8")
+    rc = auto_mod.main([
+        "--mode", "auto", "--config", str(cfg_path),
+        "--collections", str(ROOT / "collections.json"),
+        "--catalog", str(ROOT / "catalog" / "products.csv"),
+        "--date", "2026-12-16",
+    ])
+    assert rc == 3
+    assert "Linktree credentials" in capsys.readouterr().out
+
+
+# ------------------------------------------------------------- end to end
+
+def test_seeded_repo_end_to_end_rehearsal():
+    """Full plan from the real committed files must validate clean and obey caps."""
     config = load_config(ROOT / "config.json")
     collections = load_collections(ROOT / "collections.json")
     catalog = load_catalog(ROOT / "catalog" / "products.csv")
@@ -334,8 +384,7 @@ def test_seeded_repo_end_to_end_rehearsal(capsys):
     featured = featured_for_date(collections["collections"], day)
     plan = build_plan(catalog, collections, config, featured_id=featured, day=day)
     assert validate_plan(plan) == []
-    assert len([i for i in plan if i.kind == "product"]) <= \
-        config["schedule"]["max_products_on_linktree"]
-    post = daily_post(plan, config, collections, day,
-                      auto_mod.linktree_url(config))
-    assert post["instagram"] and post["facebook"]
+    products = [i for i in plan if i.kind == "product"]
+    assert len(products) <= config["schedule"]["max_products_on_linktree"]
+    assert len(plan) <= config["schedule"]["max_total_buttons"]
+    assert auto_mod.linktree_url(config) == "https://linktr.ee/amazonfi"

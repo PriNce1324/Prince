@@ -4,8 +4,9 @@ name: linktree-autopilot daily (16:00 PKT)
 #   - 3 off-peak cron slots (16:03, 16:23, 16:47 PKT) so GitHub's :00
 #     top-of-hour queue drops can never skip a day; once the first slot
 #     succeeds, backup slots exit green via the same-day state gate.
-#   - Builds the day's Linktree link plan (featured collection rotates daily),
-#     syncs it to your Linktree, then publishes the Instagram + Facebook posts.
+#   - Linktree ONLY: tops up the catalog from Amazon Best Sellers, builds
+#     the day's product-first button plan (max 30 buttons), and syncs it
+#     to your Linktree profile. Nothing is published to social media.
 on:
   schedule:
     - cron: "3 11 * * *"
@@ -14,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "Run mode: auto (sync + publish), rehearsal (validate only), or plan (print plan)"
+        description: "Run mode: auto (import + sync), rehearsal (validate only), plan (print plan), or import (Best Sellers only)"
         required: false
         type: choice
         default: auto
@@ -22,15 +23,7 @@ on:
           - auto
           - rehearsal
           - plan
-      only:
-        description: "Limit auto mode to one channel"
-        required: false
-        type: choice
-        default: all
-        options:
-          - all
-          - linktree
-          - social
+          - import
       force:
         description: "Run even if today's run already completed"
         required: false
@@ -89,7 +82,7 @@ jobs:
                   if state.get("last_completed_date") == today:
                       skip = True
                       featured = state.get("featured_collection", "?")
-                      msg = (f"Today's Linktree run already completed for {today} "
+                      msg = (f"Today's Linktree sync already completed for {today} "
                              f"[featured: {featured}]. Backup slot skipped cleanly.")
                       print(msg)
                       summary_path = os.environ.get("GITHUB_STEP_SUMMARY", "")
@@ -115,19 +108,15 @@ jobs:
           python -m pip install --quiet --upgrade pip
           pip install --quiet -r requirements.txt
 
-      - name: Install Playwright Chromium (only needed for Linktree sync)
+      - name: Install Playwright Chromium (needed for import + Linktree sync)
         if: steps.gate.outputs.skip != 'true'
         env:
           RUN_MODE: ${{ inputs.mode || 'auto' }}
-          RUN_ONLY: ${{ inputs.only || 'all' }}
-          LINKTREE_EMAIL: ${{ secrets.LINKTREE_EMAIL }}
-          LINKTREE_COOKIES_JSON: ${{ secrets.LINKTREE_COOKIES_JSON }}
         run: |
-          if [ "$RUN_MODE" = "auto" ] && [ "$RUN_ONLY" != "social" ] && \
-             { [ -n "$LINKTREE_EMAIL" ] || [ -n "$LINKTREE_COOKIES_JSON" ]; }; then
+          if [ "$RUN_MODE" = "auto" ] || [ "$RUN_MODE" = "import" ]; then
             python -m playwright install --with-deps chromium
           else
-            echo "Linktree sync not requested — skipping browser install."
+            echo "Browser not needed for mode=$RUN_MODE — skipping."
           fi
 
       - name: Restore Linktree session cookies from secrets
@@ -149,7 +138,7 @@ jobs:
           LINKTREE_HANDLE: ${{ secrets.LINKTREE_HANDLE }}
           AMAZON_AFFILIATE_TAG: ${{ secrets.AMAZON_AFFILIATE_TAG }}
         run: |
-          # A dry rehearsal first — auto mode never publishes a broken plan
+          # A dry rehearsal first — auto mode never syncs a broken plan
           # (bad catalog row, duplicate URL, missing handle, ...).
           python linktree_autopilot.py --mode rehearsal
 
@@ -157,22 +146,17 @@ jobs:
         if: steps.gate.outputs.skip != 'true'
         env:
           RUN_MODE: ${{ inputs.mode || 'auto' }}
-          RUN_ONLY: ${{ inputs.only || 'all' }}
           RUN_FORCE: ${{ inputs.force || false }}
           LINKTREE_EMAIL: ${{ secrets.LINKTREE_EMAIL }}
           LINKTREE_PASSWORD: ${{ secrets.LINKTREE_PASSWORD }}
           LINKTREE_HANDLE: ${{ secrets.LINKTREE_HANDLE }}
           AMAZON_AFFILIATE_TAG: ${{ secrets.AMAZON_AFFILIATE_TAG }}
-          META_ACCESS_TOKEN: ${{ secrets.META_ACCESS_TOKEN }}
-          META_PAGE_ID: ${{ secrets.META_PAGE_ID }}
-          META_IG_USER_ID: ${{ secrets.META_IG_USER_ID }}
-          META_GRAPH_VERSION: ${{ secrets.META_GRAPH_VERSION }}
         run: |
-          ARGS=(--mode "$RUN_MODE" --only "$RUN_ONLY")
+          ARGS=(--mode "$RUN_MODE")
           if [ "$RUN_FORCE" = "true" ]; then
             ARGS+=(--force)
           fi
-          # auto handles the same-day gate itself; plan/rehearsal always run.
+          # auto handles the same-day gate itself; other modes always run.
           python linktree_autopilot.py "${ARGS[@]}"
 
       - name: Persist rotation state to linktree-state branch
