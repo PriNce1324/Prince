@@ -1,0 +1,267 @@
+"""Linktree admin automation (Playwright) — manages YOUR OWN profile.
+
+Linktree publishes no general-purpose REST API; its official programmatic
+surface for profile/link management is the OAuth-protected Linktree MCP
+server (https://mcp.linktr.ee/docs). This module is the same approach the
+pinterest-autopilot uses: drive the admin dashboard you are already logged
+into, with credentials/cookies you own.
+
+Scope kept deliberately safe:
+  * only ADDS missing links and RENAMES matched ones — it never deletes
+  * every action is best-effort: one failing button does not abort the run
+  * screenshots are saved on error for later inspection
+
+Playwright is imported lazily so the rest of the project (and the test suite)
+works without a browser installed.
+"""
+from __future__ import annotations
+
+import json
+import re
+import time
+from pathlib import Path
+
+ADMIN_URL = "https://admin.linktr.ee/"
+LOGIN_TIMEOUT_MS = 45_000
+
+
+def _first_locator(page, selectors: list[str], timeout_ms: int = 4_000):
+    """Try several CSS selectors / roles until one resolves."""
+    last_error: Exception | None = None
+    for selector in selectors:
+        try:
+            if selector.startswith("text="):
+                loc = page.locator(selector).first
+            else:
+                loc = page.locator(selector).first
+            loc.wait_for(state="visible", timeout=timeout_ms)
+            return loc
+        except Exception as exc:  # noqa: BLE001 - selector probing is best-effort
+            last_error = exc
+            continue
+    if last_error:
+        raise last_error
+    raise RuntimeError("no selectors provided")
+
+
+def _needs_login(page) -> bool:
+    try:
+        page.wait_for_url(re.compile(r"admin\.linktr\.ee"), timeout=8_000)
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        email_field = page.locator('input[type="email"]').first
+        email_field.wait_for(state="visible", timeout=2_500)
+        return True
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _login(page, email: str, password: str) -> None:
+    if not email or not password:
+        raise RuntimeError(
+            "Linktree login required but LINKTREE_EMAIL/LINKTREE_PASSWORD are empty"
+        )
+    page.goto("https://admin.linktr.ee/login", wait_until="domcontentloaded",
+              timeout=LOGIN_TIMEOUT_MS)
+    page.locator('input[type="email"]').first.fill(email)
+    page.locator('input[type="password"]').first.fill(password)
+    page.get_by_role("button", name=re.compile(r"log ?in|continue", re.I)).first.click()
+    page.wait_for_url(re.compile(r"admin\.linktr\.ee"), timeout=LOGIN_TIMEOUT_MS)
+    # Land on the links tab
+    page.goto("https://admin.linktr.ee/links", wait_until="domcontentloaded",
+              timeout=LOGIN_TIMEOUT_MS)
+    if _needs_login(page):
+        raise RuntimeError("Linktree login failed (check credentials or solve any challenge)")
+
+
+def _read_existing_links(page) -> dict[str, str]:
+    """Map existing button URL -> title, best-effort across UI variants."""
+    existing: dict[str, str] = {}
+    row_selectors = [
+        '[data-testid="link-list-item"]',
+        '[data-testid^="link-item"]',
+        'div[data-testid*="LinkListItem"]',
+    ]
+    for selector in row_selectors:
+        rows = page.locator(selector)
+        try:
+            count = rows.count()
+        except Exception:  # noqa: BLE001
+            continue
+        if not count:
+            continue
+        for idx in range(count):
+            row = rows.nth(idx)
+            try:
+                href = ""
+                anchors = row.locator("a[href]")
+                if anchors.count():
+                    href = anchors.first.get_attribute("href") or ""
+                text = " ".join(row.inner_text().split())
+                if href.startswith("http"):
+                    existing[href.split("#")[0]] = text
+            except Exception:  # noqa: BLE001
+                continue
+        if existing:
+            break
+    return existing
+
+
+def _add_link(page, title: str, url: str) -> None:
+    page.get_by_role("button", name=re.compile(r"add link", re.I)).first.click(timeout=10_000)
+    url_input = _first_locator(page, [
+        'input[placeholder*="URL" i]',
+        'input[placeholder*="link" i]',
+        'input[data-testid*="url" i]',
+        'input[data-testid*="Url" i]',
+    ], timeout_ms=6_000)
+    url_input.fill(url)
+    url_input.press("Enter")
+    time.sleep(0.6)
+    # Title field appears after the URL is accepted (or use the inline title input)
+    try:
+        title_input = _first_locator(page, [
+            'input[placeholder*="title" i]',
+            'textarea[placeholder*="title" i]',
+            'input[data-testid*="title" i]',
+            'input[data-testid*="Title" i]',
+        ], timeout_ms=4_000)
+        title_input.fill(title)
+        title_input.press("Escape")
+    except Exception:  # noqa: BLE001 - some UIs derive the title from the URL
+        pass
+    time.sleep(0.3)
+
+
+def _rename_link(page, old_title: str, new_title: str) -> None:
+    """Best-effort: open the link editor and replace its title."""
+    row = page.get_by_text(old_title, exact=False).first
+    row.click(timeout=6_000)
+    time.sleep(0.5)
+    title_input = _first_locator(page, [
+        'input[placeholder*="title" i]',
+        'textarea[placeholder*="title" i]',
+        'input[data-testid*="title" i]',
+    ], timeout_ms=4_000)
+    title_input.fill(new_title)
+    title_input.press("Escape")
+    time.sleep(0.3)
+
+
+def sync_links(
+    handle: str,
+    links: list,
+    *,
+    email: str = "",
+    password: str = "",
+    cookies_file: str | Path | None = None,
+    headless: bool = True,
+    new_links_appear: str = "top",
+    artifacts_dir: str | Path = "runs",
+) -> dict:
+    """Ensure every planned link exists on the profile (add + rename only).
+
+    `links` is a list of linktree_plan.LinkItem (anything with .title/.url).
+    Returns a report dict: {ok, added, updated, skipped, errors, note}.
+    """
+    try:
+        from playwright.sync_api import sync_playwright
+    except ImportError:
+        return {
+            "ok": False,
+            "added": [], "updated": [], "skipped": [], "errors": [],
+            "error": "playwright is not installed — run: "
+                     "pip install -r requirements.txt && python -m playwright install --with-deps chromium",
+        }
+
+    report: dict = {"ok": True, "added": [], "updated": [], "skipped": [], "errors": []}
+    artifacts = Path(artifacts_dir)
+    artifacts.mkdir(parents=True, exist_ok=True)
+
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(headless=headless)
+        context = browser.new_context(
+            viewport={"width": 1440, "height": 980},
+            locale="en-US",
+            user_agent=(
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                "(KHTML, like Gecko) Chrome/124.0 Safari/537.36"
+            ),
+        )
+        cookie_path = Path(cookies_file) if cookies_file else None
+        if cookie_path and cookie_path.is_file():
+            try:
+                context.add_cookies(json.loads(cookie_path.read_text(encoding="utf-8")))
+            except Exception as exc:  # noqa: BLE001
+                report["errors"].append(f"cookie restore failed: {exc}")
+
+        page = context.new_page()
+        try:
+            page.goto(ADMIN_URL, wait_until="domcontentloaded", timeout=LOGIN_TIMEOUT_MS)
+            if _needs_login(page):
+                _login(page, email, password)
+                report["note"] = "logged in with email/password"
+            page.goto("https://admin.linktr.ee/links", wait_until="domcontentloaded",
+                      timeout=LOGIN_TIMEOUT_MS)
+
+            existing = _read_existing_links(page)
+            report["note"] = report.get("note", "") + (
+                f"; found {len(existing)} existing links"
+            )
+
+            # If the admin prepends new buttons at the top, add them in reverse
+            # so the final on-page order matches the plan.
+            ordered = list(links)
+            if str(new_links_appear).lower() == "top":
+                ordered = list(reversed(ordered))
+
+            for item in ordered:
+                title, url = item.title, item.url
+                match_url = next((u for u in existing if _same_url(u, url)), None)
+                try:
+                    if match_url is None:
+                        _add_link(page, title, url)
+                        existing[url] = title
+                        report["added"].append(title)
+                    elif existing[match_url] and title not in existing[match_url]:
+                        _rename_link(page, existing[match_url][:60], title)
+                        existing[match_url] = title
+                        report["updated"].append(title)
+                    else:
+                        report["skipped"].append(title)
+                except Exception as exc:  # noqa: BLE001 - keep going per link
+                    report["errors"].append(f"{title}: {exc}")
+
+            if cookie_path:
+                cookie_path.parent.mkdir(parents=True, exist_ok=True)
+                cookie_path.write_text(
+                    json.dumps(context.cookies()), encoding="utf-8"
+                )
+        except Exception as exc:  # noqa: BLE001
+            report["ok"] = False
+            report["errors"].append(str(exc))
+            try:
+                page.screenshot(path=str(artifacts / "linktree_error.png"), full_page=True)
+            except Exception:  # noqa: BLE001
+                pass
+        finally:
+            browser.close()
+
+    if report["errors"]:
+        report["ok"] = report["ok"] and bool(report["added"] or report["updated"] or report["skipped"])
+    return report
+
+
+def _same_url(a: str, b: str) -> bool:
+    """Compare ignoring scheme, trailing slash, and the Associates tag."""
+    from urllib.parse import parse_qsl, urlparse
+
+    pa, pb = urlparse(a), urlparse(b)
+    host_a = (pa.hostname or "").lower().removeprefix("www.")
+    host_b = (pb.hostname or "").lower().removeprefix("www.")
+    if host_a != host_b or pa.path.rstrip("/") != pb.path.rstrip("/"):
+        return False
+    qa = {k: v for k, v in parse_qsl(pa.query) if k != "tag"}
+    qb = {k: v for k, v in parse_qsl(pb.query) if k != "tag"}
+    return qa == qb

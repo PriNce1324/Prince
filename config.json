@@ -1,0 +1,32 @@
+{
+  "linktree": {
+    "handle": "amazonfi",
+    "include_social_links": true,
+    "new_links_appear": "top"
+  },
+  "amazon": {
+    "tag": "topreview0a3e-20",
+    "marketplace": "com"
+  },
+  "social": {
+    "pinterest": "",
+    "instagram": "",
+    "facebook": "",
+    "tiktok": "",
+    "youtube": ""
+  },
+  "meta": {
+    "access_token": "",
+    "page_id": "",
+    "instagram_business_account_id": "",
+    "graph_version": "v21.0",
+    "default_image_url": "https://linktr.ee/og/image/amazonfi.jpg"
+  },
+  "schedule": {
+    "timezone": "Asia/Karachi",
+    "daily_time": "16:00",
+    "max_products_on_linktree": 8,
+    "featured_products_per_day": 3
+  },
+  "disclosure": "As an Amazon Associate I earn from qualifying purchases."
+}

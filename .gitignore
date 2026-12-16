@@ -1,0 +1,16 @@
+# Secrets & sessions — never commit
+linktree_config.json
+*plinktree*cookies*.json
+*linktree_session_cookies*.json
+
+# Run outputs & rotation state (state is persisted to the linktree-state branch in CI)
+runs/
+state/
+.venv/
+__pycache__/
+.pytest_cache/
+*.pyc
+
+# Downloaded references / local scratch
+google_drive/
+*.zip

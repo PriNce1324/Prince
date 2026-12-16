@@ -1,0 +1,212 @@
+name: linktree-autopilot daily (16:00 PKT)
+
+# Runs automatically every day in the 16:00 Asia/Karachi (11:00 UTC) hour:
+#   - 3 off-peak cron slots (16:03, 16:23, 16:47 PKT) so GitHub's :00
+#     top-of-hour queue drops can never skip a day; once the first slot
+#     succeeds, backup slots exit green via the same-day state gate.
+#   - Builds the day's Linktree link plan (featured collection rotates daily),
+#     syncs it to your Linktree, then publishes the Instagram + Facebook posts.
+on:
+  schedule:
+    - cron: "3 11 * * *"
+    - cron: "23 11 * * *"
+    - cron: "47 11 * * *"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Run mode: auto (sync + publish), rehearsal (validate only), or plan (print plan)"
+        required: false
+        type: choice
+        default: auto
+        options:
+          - auto
+          - rehearsal
+          - plan
+      only:
+        description: "Limit auto mode to one channel"
+        required: false
+        type: choice
+        default: all
+        options:
+          - all
+          - linktree
+          - social
+      force:
+        description: "Run even if today's run already completed"
+        required: false
+        type: boolean
+        default: false
+
+concurrency:
+  group: linktree-autopilot-daily
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+env:
+  TZ: Asia/Karachi
+
+jobs:
+  daily-linktree:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Restore rotation state from linktree-state branch
+        run: |
+          mkdir -p state
+          if git ls-remote --exit-code --heads origin linktree-state >/dev/null 2>&1; then
+            git fetch --depth=1 origin linktree-state
+            git checkout FETCH_HEAD -- state/ 2>/dev/null || true
+            git rm --cached -rf state/ >/dev/null 2>&1 || true
+            echo "Restored state from origin/linktree-state."
+          else
+            echo "No linktree-state branch yet (first run)."
+          fi
+
+      - name: Check if today's run already completed
+        id: gate
+        env:
+          RUN_MODE: ${{ inputs.mode || 'auto' }}
+          RUN_FORCE: ${{ inputs.force || false }}
+        run: |
+          python3 - <<'PY'
+          import datetime, json, os
+          from pathlib import Path
+          from zoneinfo import ZoneInfo
+
+          mode = os.environ.get("RUN_MODE") or "auto"
+          force = os.environ.get("RUN_FORCE", "").lower() == "true"
+          state_file = Path("state/rotation_state.json")
+          skip = False
+          if mode == "auto" and not force and state_file.is_file():
+              try:
+                  state = json.loads(state_file.read_text(encoding="utf-8"))
+                  today = datetime.datetime.now(ZoneInfo("Asia/Karachi")).strftime("%Y-%m-%d")
+                  if state.get("last_completed_date") == today:
+                      skip = True
+                      featured = state.get("featured_collection", "?")
+                      msg = (f"Today's Linktree run already completed for {today} "
+                             f"[featured: {featured}]. Backup slot skipped cleanly.")
+                      print(msg)
+                      summary_path = os.environ.get("GITHUB_STEP_SUMMARY", "")
+                      if summary_path:
+                          Path(summary_path).write_text(
+                              f"### Backup Slot Skipped (Already Completed Today)\n\n{msg}\n",
+                              encoding="utf-8")
+              except Exception as exc:
+                  print(f"Gate check note: {exc}")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              out.write(f"skip={'true' if skip else 'false'}\n")
+          PY
+
+      - name: Set up Python
+        if: steps.gate.outputs.skip != 'true'
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        if: steps.gate.outputs.skip != 'true'
+        run: |
+          python -m pip install --quiet --upgrade pip
+          pip install --quiet -r requirements.txt
+
+      - name: Install Playwright Chromium (only needed for Linktree sync)
+        if: steps.gate.outputs.skip != 'true'
+        env:
+          RUN_MODE: ${{ inputs.mode || 'auto' }}
+          RUN_ONLY: ${{ inputs.only || 'all' }}
+          LINKTREE_EMAIL: ${{ secrets.LINKTREE_EMAIL }}
+          LINKTREE_COOKIES_JSON: ${{ secrets.LINKTREE_COOKIES_JSON }}
+        run: |
+          if [ "$RUN_MODE" = "auto" ] && [ "$RUN_ONLY" != "social" ] && \
+             { [ -n "$LINKTREE_EMAIL" ] || [ -n "$LINKTREE_COOKIES_JSON" ]; }; then
+            python -m playwright install --with-deps chromium
+          else
+            echo "Linktree sync not requested — skipping browser install."
+          fi
+
+      - name: Restore Linktree session cookies from secrets
+        if: steps.gate.outputs.skip != 'true'
+        env:
+          LINKTREE_COOKIES_JSON: ${{ secrets.LINKTREE_COOKIES_JSON }}
+        run: |
+          if [ -n "$LINKTREE_COOKIES_JSON" ]; then
+            mkdir -p ~/.cache/linktree_autopilot
+            chmod 700 ~/.cache/linktree_autopilot
+            printf '%s' "$LINKTREE_COOKIES_JSON" > ~/.cache/linktree_autopilot/linktree_session_cookies.json
+            chmod 600 ~/.cache/linktree_autopilot/linktree_session_cookies.json
+            echo "Restored Linktree session cookies."
+          fi
+
+      - name: Validate plan before any live run (auto mode guard)
+        if: steps.gate.outputs.skip != 'true' && (inputs.mode || 'auto') == 'auto'
+        env:
+          LINKTREE_HANDLE: ${{ secrets.LINKTREE_HANDLE }}
+          AMAZON_AFFILIATE_TAG: ${{ secrets.AMAZON_AFFILIATE_TAG }}
+        run: |
+          # A dry rehearsal first — auto mode never publishes a broken plan
+          # (bad catalog row, duplicate URL, missing handle, ...).
+          python linktree_autopilot.py --mode rehearsal
+
+      - name: Run linktree-autopilot
+        if: steps.gate.outputs.skip != 'true'
+        env:
+          RUN_MODE: ${{ inputs.mode || 'auto' }}
+          RUN_ONLY: ${{ inputs.only || 'all' }}
+          RUN_FORCE: ${{ inputs.force || false }}
+          LINKTREE_EMAIL: ${{ secrets.LINKTREE_EMAIL }}
+          LINKTREE_PASSWORD: ${{ secrets.LINKTREE_PASSWORD }}
+          LINKTREE_HANDLE: ${{ secrets.LINKTREE_HANDLE }}
+          AMAZON_AFFILIATE_TAG: ${{ secrets.AMAZON_AFFILIATE_TAG }}
+          META_ACCESS_TOKEN: ${{ secrets.META_ACCESS_TOKEN }}
+          META_PAGE_ID: ${{ secrets.META_PAGE_ID }}
+          META_IG_USER_ID: ${{ secrets.META_IG_USER_ID }}
+          META_GRAPH_VERSION: ${{ secrets.META_GRAPH_VERSION }}
+        run: |
+          ARGS=(--mode "$RUN_MODE" --only "$RUN_ONLY")
+          if [ "$RUN_FORCE" = "true" ]; then
+            ARGS+=(--force)
+          fi
+          # auto handles the same-day gate itself; plan/rehearsal always run.
+          python linktree_autopilot.py "${ARGS[@]}"
+
+      - name: Persist rotation state to linktree-state branch
+        if: always() && steps.gate.outputs.skip != 'true'
+        run: |
+          if [ -d state ] && [ -n "$(ls -A state 2>/dev/null)" ]; then
+            TMP_INDEX=$(mktemp)
+            rm -f "$TMP_INDEX"
+            GIT_INDEX_FILE="$TMP_INDEX" git add -f state/
+            TREE=$(GIT_INDEX_FILE="$TMP_INDEX" git write-tree)
+            rm -f "$TMP_INDEX"
+            PARENT_ARGS=()
+            if git ls-remote --exit-code --heads origin linktree-state >/dev/null 2>&1; then
+              git fetch --depth=1 origin linktree-state
+              PARENT_ARGS=(-p FETCH_HEAD)
+            fi
+            COMMIT=$(git -c user.name="github-actions[bot]" \
+                         -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+                         commit-tree "$TREE" "${PARENT_ARGS[@]}" \
+                         -m "Update Linktree rotation state ($(date +%Y-%m-%d))")
+            git push origin "$COMMIT:refs/heads/linktree-state"
+            echo "Saved state to origin/linktree-state."
+          fi
+
+      - name: Upload run artifacts
+        if: always() && steps.gate.outputs.skip != 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: linktree-autopilot-${{ github.run_id }}
+          path: |
+            runs/
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Remove credentials from runner
+        if: always()
+        run: rm -rf ~/.cache/linktree_autopilot
