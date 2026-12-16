@@ -24,7 +24,7 @@ import argparse
 import json
 import os
 import sys
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -167,7 +167,7 @@ def write_artifacts(day: date, plan: list[LinkItem], extra: dict | None = None) 
     RUNS_DIR.mkdir(parents=True, exist_ok=True)
     payload = {
         "date": day.isoformat(),
-        "generated_at": datetime.utcnow().isoformat(timespec="seconds") + "Z",
+        "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "plan": plan_to_dicts(plan),
         "fingerprint": plan_fingerprint(plan),
     }
@@ -321,14 +321,14 @@ def cmd_auto(args: argparse.Namespace) -> int:
         write_artifacts(day, plan, {"mode": "auto", "linktree": report,
                                     "import": import_report})
         print(f"::error::Linktree sync failed: {report.get('error') or report.get('errors')}")
-        return 3
+        return 2
 
     # ---- persist state (marks today complete for the gate) ---------------
     state.update({
         "last_completed_date": day.isoformat(),
         "featured_collection": featured,
         "last_plan_fingerprint": plan_fingerprint(plan),
-        "last_run_at": datetime.utcnow().isoformat(timespec="seconds") + "Z",
+        "last_run_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
     })
     save_json_atomic(STATE_FILE, state)
     out = write_artifacts(day, plan, {

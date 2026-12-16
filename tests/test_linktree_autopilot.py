@@ -312,6 +312,22 @@ def test_load_categories_missing_file(tmp_path):
         amazon_import.load_categories(tmp_path / "nope.json")
 
 
+# ------------------------------------------------------------- linktree admin
+
+def test_linktree_admin_uses_real_host():
+    """admin.linktr.ee has NO DNS record — the real dashboard is linktr.ee/admin.
+
+    (First live CI run died with net::ERR_NAME_NOT_RESOLVED; keep the typo
+    from ever coming back.)
+    """
+    src = (ROOT / "linktree_admin.py").read_text(encoding="utf-8")
+    assert "://admin.linktr.ee" not in src, "nonexistent host reintroduced"
+    import linktree_admin
+    assert linktree_admin.ADMIN_URL == "https://linktr.ee/admin"
+    assert linktree_admin.LOGIN_URL == "https://linktr.ee/login"
+    assert "https://linktr.ee/" in src
+
+
 # -------------------------------------------------------------- state & gate
 
 def test_state_gate_skips_only_completed_auto_runs():
@@ -353,6 +369,31 @@ def test_auto_refuses_without_associates_tag(monkeypatch, tmp_path, capsys):
     ])
     assert rc == 3
     assert "Associates tag" in capsys.readouterr().out
+
+
+def test_auto_sync_failure_exits_2_not_creds_code(monkeypatch, tmp_path, capsys):
+    """A browser/sync failure is exit 2 (operational), not 3 (missing creds)."""
+    import linktree_admin
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("LINKTREE_EMAIL", "owner@example.com")
+    monkeypatch.setenv("LINKTREE_PASSWORD", "secret")
+    monkeypatch.setattr(
+        linktree_admin, "sync_links",
+        lambda *a, **k: {"ok": False, "added": [], "updated": [], "skipped": [],
+                         "errors": ["Page.goto: net::ERR_NAME_NOT_RESOLVED"]},
+    )
+    cfg_path = tmp_path / "config.json"
+    cfg_path.write_text((ROOT / "config.json").read_text(encoding="utf-8"),
+                        encoding="utf-8")
+    rc = auto_mod.main([
+        "--mode", "auto", "--no-import", "--config", str(cfg_path),
+        "--collections", str(ROOT / "collections.json"),
+        "--catalog", str(ROOT / "catalog" / "products.csv"),
+        "--date", "2026-12-16",
+    ])
+    assert rc == 2
+    assert "sync failed" in capsys.readouterr().out.lower()
 
 
 def test_auto_refuses_without_linktree_credentials(monkeypatch, tmp_path, capsys):

@@ -21,7 +21,11 @@ import re
 import time
 from pathlib import Path
 
-ADMIN_URL = "https://admin.linktr.ee/"
+# NOTE: admin.linktr.ee does NOT exist (no DNS record — verified 2026-12).
+# Linktree's admin dashboard is served under the main host: linktr.ee/admin,
+# with the login form at linktr.ee/login.
+ADMIN_URL = "https://linktr.ee/admin"
+LOGIN_URL = "https://linktr.ee/login"
 LOGIN_TIMEOUT_MS = 45_000
 
 
@@ -46,7 +50,7 @@ def _first_locator(page, selectors: list[str], timeout_ms: int = 4_000):
 
 def _needs_login(page) -> bool:
     try:
-        page.wait_for_url(re.compile(r"admin\.linktr\.ee"), timeout=8_000)
+        page.wait_for_url(re.compile(r"linktr\.ee/(?:admin|login)"), timeout=8_000)
     except Exception:  # noqa: BLE001
         pass
     try:
@@ -57,22 +61,39 @@ def _needs_login(page) -> bool:
         return False
 
 
+def _wait_for_links_tab(page) -> None:
+    """Block until the Links tab (the admin dashboard's default) is interactive."""
+    try:
+        page.get_by_role("button", name=re.compile(r"add link", re.I)).first.wait_for(
+            state="visible", timeout=15_000)
+        return
+    except Exception:  # noqa: BLE001
+        pass
+    if _needs_login(page):
+        raise RuntimeError("Linktree session expired — links tab unavailable")
+    # Last resort: wait for any link row to render (empty profiles still
+    # show the Add link button above, so reaching here means the UI shifted).
+    page.locator('[data-testid*="link" i]').first.wait_for(state="visible",
+                                                           timeout=10_000)
+
+
 def _login(page, email: str, password: str) -> None:
     if not email or not password:
         raise RuntimeError(
             "Linktree login required but LINKTREE_EMAIL/LINKTREE_PASSWORD are empty"
         )
-    page.goto("https://admin.linktr.ee/login", wait_until="domcontentloaded",
+    page.goto(LOGIN_URL, wait_until="domcontentloaded",
               timeout=LOGIN_TIMEOUT_MS)
     page.locator('input[type="email"]').first.fill(email)
     page.locator('input[type="password"]').first.fill(password)
     page.get_by_role("button", name=re.compile(r"log ?in|continue", re.I)).first.click()
-    page.wait_for_url(re.compile(r"admin\.linktr\.ee"), timeout=LOGIN_TIMEOUT_MS)
-    # Land on the links tab
-    page.goto("https://admin.linktr.ee/links", wait_until="domcontentloaded",
-              timeout=LOGIN_TIMEOUT_MS)
+    # Successful login redirects to the admin dashboard (linktr.ee/admin)
+    page.wait_for_url(re.compile(r"linktr\.ee/admin"), timeout=LOGIN_TIMEOUT_MS)
+    # Land on the links tab (default tab of the admin dashboard)
+    page.goto(ADMIN_URL, wait_until="domcontentloaded", timeout=LOGIN_TIMEOUT_MS)
     if _needs_login(page):
         raise RuntimeError("Linktree login failed (check credentials or solve any challenge)")
+    _wait_for_links_tab(page)
 
 
 def _read_existing_links(page) -> dict[str, str]:
@@ -202,8 +223,9 @@ def sync_links(
             if _needs_login(page):
                 _login(page, email, password)
                 report["note"] = "logged in with email/password"
-            page.goto("https://admin.linktr.ee/links", wait_until="domcontentloaded",
+            page.goto(ADMIN_URL, wait_until="domcontentloaded",
                       timeout=LOGIN_TIMEOUT_MS)
+            _wait_for_links_tab(page)
 
             existing = _read_existing_links(page)
             report["note"] = report.get("note", "") + (
