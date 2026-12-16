@@ -62,7 +62,7 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 .venv/bin/pytest -q
 ```
 
-Exit codes: `0` ok · `2` plan/import problem · `3` missing credentials.
+Exit codes: `0` ok · `2` plan/import/sync problem · `3` missing credentials.
 
 ---
 

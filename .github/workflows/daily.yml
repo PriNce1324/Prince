@@ -159,6 +159,42 @@ jobs:
           # auto handles the same-day gate itself; other modes always run.
           python linktree_autopilot.py "${ARGS[@]}"
 
+      # Imported Best Sellers rows must survive the runner: commit any
+      # catalog/products.csv changes back to master (idempotent re-import
+      # would otherwise redo the scrape on every run).
+      - name: Commit imported catalog rows back to master
+        if: always() && steps.gate.outputs.skip != 'true'
+        env:
+          RUN_MODE: ${{ inputs.mode || 'auto' }}
+        run: |
+          if [ "$RUN_MODE" != "auto" ] && [ "$RUN_MODE" != "import" ]; then
+            echo "No import ran in mode=$RUN_MODE — nothing to commit."
+            exit 0
+          fi
+          if git diff --quiet -- catalog/products.csv; then
+            echo "catalog/products.csv unchanged — nothing to commit."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add catalog/products.csv
+          git commit -m "chore(catalog): import Best Sellers rows ($(date +%F))"
+          push_ok=0
+          if git push origin HEAD:master; then
+            push_ok=1
+          else
+            echo "Push rejected (remote moved) — rebasing and retrying."
+            git fetch origin master --deepen=100 || true
+            if git rebase origin/master && git push origin HEAD:master; then
+              push_ok=1
+            fi
+          fi
+          if [ "$push_ok" -eq 1 ]; then
+            echo "Committed imported catalog rows to master."
+          else
+            echo "::warning::Could not push catalog commit — rows will be re-imported next run."
+          fi
+
       - name: Persist rotation state to linktree-state branch
         if: always() && steps.gate.outputs.skip != 'true'
         run: |
