@@ -6,7 +6,7 @@ pattern applied to your link-in-bio page:
 1. **Builds the day's link plan** from `catalog/products.csv` +
    `collections.json` (featured collection rotates every day, products are
    budgeted, social buttons always sit at the bottom).
-2. **Syncs the plan to your Linktree** (`linktr.ee/everblisslifestyle`) —
+2. **Syncs the plan to your Linktree** (`linktr.ee/amazonfi`) —
    adds missing buttons and renames changed ones, never deletes.
 3. **Publishes the daily promo** to **Instagram** and **Facebook** through the
    official Meta Graph API, with an Amazon Associates disclosure in every post.
@@ -38,6 +38,13 @@ Everything runs unattended every day at **16:00–16:47 PKT** via GitHub Actions
 **Manage it from Sheets:** [Linktree Shop — Catalog & Queue](https://docs.google.com/spreadsheets/d/1cIlcO1GuALchT7XkP3agP3t6R4cmwx6z7mQWLKwqA0o/edit)
 (Catalog / Collections / Social Queue / Setup tabs — export the Catalog tab to
 CSV when you want the repo to pick up new products).
+
+**Your current page:** `amazonfi` today has a single "Website" button
+(`link.amazon/B0bOdRosF`). When I followed it, it landed on the **Amazon
+homepage** — no product, and no tag visible in the landing URL. The sync
+never deletes links, so that button will stay until you archive it by hand in
+the Linktree admin; it's worth verifying first whether it carries *your* tag
+(a short link that resolves to the homepage with no tag earns nothing).
 
 ---
 
@@ -86,8 +93,8 @@ Push this repo, then **Settings → Secrets and variables → Actions** and add:
 | `LINKTREE_EMAIL` | Linktree sync | your Linktree login email |
 | `LINKTREE_PASSWORD` | Linktree sync | your Linktree login password |
 | `LINKTREE_COOKIES_JSON` | optional | session cookies after first login (auto-saved locally) |
-| `LINKTREE_HANDLE` | optional override | defaults to `everblisslifestyle` from `config.json` |
-| `AMAZON_AFFILIATE_TAG` | optional override | defaults to `everblisslife-20` |
+| `LINKTREE_HANDLE` | optional override | defaults to `amazonfi` from `config.json` |
+| `AMAZON_AFFILIATE_TAG` | **required for auto** | **your own** Associates tag → `config.json → amazon.tag` (auto mode refuses to run without it) |
 | `META_ACCESS_TOKEN` | social publishing | Meta app long-lived token |
 | `META_PAGE_ID` | Facebook post | your Facebook Page ID |
 | `META_IG_USER_ID` | Instagram post | your Instagram professional account ID |
@@ -132,7 +139,11 @@ asin,url,title,collection,status,priority,image_url,note
 B00006JSUA,,Lodge 10.25-inch Cast Iron Skillet,kitchen,publish,2,,Seasonal anchor
 ```
 
-* `asin` **or** `url` (a direct Amazon / `amzn.to` / storefront link also works).
+* `asin` **or** `url` (a direct Amazon / storefront link also works).
+  Frozen short links (`amzn.to`, `a.co`, `link.amazon`) are accepted as `url`
+  values too — but their tag is **baked in at creation and can never be
+  changed**, so only paste a short link you generated yourself with SiteStripe
+  or the Amazon app's "Copy Associates Link".
 * `status` = `publish` to go live, anything else keeps it out of the plan.
 * `priority` = lower shows first. `image_url` improves Instagram posts — when
   empty, the Linktree OG image is used as the fallback.
@@ -146,7 +157,12 @@ query, hashtags). The daily featured rotation picks them up automatically.
 
 * Every generated post ends with **"As an Amazon Associate I earn from
   qualifying purchases."** (edit `disclosure` in `config.json`).
-* Product links always carry your `tag=everblisslife-20`.
+* Product links always carry **your** Associates tag (`config.json → amazon.tag`
+  or the `AMAZON_AFFILIATE_TAG` secret). Never paste someone else's tag —
+  that routes their commissions to their account, not yours.
+* Frozen short links (`amzn.to`, `a.co`, `link.amazon`) are never rewritten:
+  their tag is fixed at creation, so verify a short link is *yours* before
+  putting it in the catalog.
 * Instagram captions keep the CTA as **"link in bio"** (links aren't clickable
   there); Facebook posts include the full `https://linktr.ee/...` URL.
 

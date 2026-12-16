@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import sys
 from datetime import date
 from pathlib import Path
@@ -61,6 +62,23 @@ def test_search_url_encodes_query_and_tag():
     assert "tag=everblisslife-20" in url
 
 
+def test_frozen_short_links_are_never_retagged():
+    """amzn.to / a.co / link.amazon carry a tag fixed at creation — never rewritten."""
+    for url in ("https://amzn.to/46OrEb9", "https://a.co/d/02gSz0ZB",
+                "https://link.amazon/B0bOdRosF"):
+        assert amazon_link.is_frozen_short_link(url)
+        assert amazon_link.with_tag(url, "mytag-20") == url
+    assert not amazon_link.is_frozen_short_link("https://www.amazon.com/dp/B00006JSUA")
+    assert "tag=mytag-20" in amazon_link.with_tag(
+        "https://www.amazon.com/dp/B00006JSUA?tag=old-20", "mytag-20")
+
+
+def test_product_url_without_tag_omits_param():
+    url = amazon_link.product_url(asin="B00006JSUA", tag="")
+    assert url == "https://www.amazon.com/dp/B00006JSUA"
+    assert "tag" not in url
+
+
 # -------------------------------------------------------------------- loaders
 
 def test_seeded_catalog_and_collections_load():
@@ -72,8 +90,10 @@ def test_seeded_catalog_and_collections_load():
     assert len(ids) >= 10
     assert len(ids) == len(set(ids)), "collection ids must be unique"
     config = load_config(ROOT / "config.json")
-    assert config["linktree"]["handle"] == "everblisslifestyle"
-    assert config["amazon"]["tag"] == "everblisslife-20"
+    assert config["linktree"]["handle"] == "amazonfi"
+    assert config["amazon"]["tag"] == ""  # owner's own tag is filled in, never copied
+    assert "everbliss" not in json.dumps(config), \
+        "the example page's tag/socials must not leak into our config"
 
 
 def test_load_catalog_skips_unpublished(tmp_path):
@@ -280,6 +300,26 @@ def test_env_overrides_beat_config(monkeypatch):
     out = auto_mod.apply_env_overrides(config)
     assert out["amazon"]["tag"] == "envtag-20"
     assert out["linktree"]["handle"] == "otherhandle"
+
+
+def test_auto_refuses_without_associates_tag(monkeypatch, tmp_path, capsys):
+    """No tag -> auto mode exits 3 before touching anything (commissions!)."""
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("LINKTREE_EMAIL", "owner@example.com")
+    monkeypatch.setenv("LINKTREE_PASSWORD", "secret")
+    monkeypatch.delenv("AMAZON_AFFILIATE_TAG", raising=False)
+    cfg = json.loads((ROOT / "config.json").read_text(encoding="utf-8"))
+    assert cfg["amazon"]["tag"] == ""  # repo config ships unfilled on purpose
+    cfg_path = tmp_path / "config.json"
+    cfg_path.write_text(json.dumps(cfg), encoding="utf-8")
+    rc = auto_mod.main([
+        "--mode", "auto", "--config", str(cfg_path),
+        "--collections", str(ROOT / "collections.json"),
+        "--catalog", str(ROOT / "catalog" / "products.csv"),
+        "--date", "2026-12-16",
+    ])
+    assert rc == 3
+    assert "Associates tag" in capsys.readouterr().out
 
 
 def test_seeded_repo_end_to_end_rehearsal(capsys):

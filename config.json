@@ -1,26 +1,20 @@
 {
   "linktree": {
-    "handle": "everblisslifestyle",
+    "handle": "amazonfi",
     "include_social_links": true,
     "new_links_appear": "top"
   },
   "amazon": {
-    "tag": "everblisslife-20",
+    "tag": "",
     "marketplace": "com"
   },
-  "social": {
-    "pinterest": "https://www.pinterest.com/everblisslifestyle360",
-    "instagram": "https://instagram.com/everblisslifestyle",
-    "facebook": "https://www.facebook.com/share/1HZ2mDKC5R/",
-    "tiktok": "https://tiktok.com/@everblisslifestyle360",
-    "youtube": "https://www.youtube.com/channel/UCcHUyrIbNxf_bu5mvqZaPew"
-  },
+  "social": {},
   "meta": {
     "access_token": "",
     "page_id": "",
     "instagram_business_account_id": "",
     "graph_version": "v21.0",
-    "default_image_url": "https://linktr.ee/og/image/everblisslifestyle.jpg"
+    "default_image_url": "https://linktr.ee/og/image/amazonfi.jpg"
   },
   "schedule": {
     "timezone": "Asia/Karachi",

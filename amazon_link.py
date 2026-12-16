@@ -9,11 +9,28 @@ from __future__ import annotations
 import re
 from urllib.parse import parse_qsl, quote, quote_plus, urlencode, urlparse, urlunparse
 
-DEFAULT_TAG = "everblisslife-20"
+# No default tag on purpose: the Associates tag MUST come from config/env
+# (config.json → amazon.tag or AMAZON_AFFILIATE_TAG). An invented or copied
+# tag would send commissions to the wrong account.
+DEFAULT_TAG = ""
 DEFAULT_MARKETPLACE = "com"
 
 # ASINs are exactly 10 alphanumeric characters (B0... for most non-book items).
 ASIN_RE = re.compile(r"^[A-Z0-9]{10}$")
+
+# Amazon's frozen short-link hosts: the affiliate tag is baked in when the
+# short code is created (SiteStripe / Amazon app "Copy Associates Link") and
+# can never be added or changed afterwards — appending ?tag= to them is
+# useless, and a plain a.co app-share link may carry no tag at all.
+FROZEN_SHORT_HOSTS = {"amzn.to", "a.co", "link.amazon"}
+
+
+def is_frozen_short_link(url: str) -> bool:
+    """True for amzn.to / a.co / link.amazon short links (tag fixed at creation)."""
+    if not url:
+        return False
+    host = (urlparse(url).hostname or "").lower().removeprefix("www.")
+    return host in FROZEN_SHORT_HOSTS
 
 
 def normalize_asin(value: str | None) -> str | None:
@@ -35,14 +52,14 @@ def is_amazon_url(url: str) -> bool:
 def with_tag(url: str, tag: str = DEFAULT_TAG) -> str:
     """Attach/replace the Associates tag on an Amazon URL.
 
-    Non-Amazon URLs and amzn.to short links are returned unchanged — short
-    links are already tagged when they are created via SiteStripe.
+    Non-Amazon URLs and frozen short links (amzn.to / a.co / link.amazon)
+    are returned unchanged — their tag was fixed when they were created.
     """
     if not url or not tag or not is_amazon_url(url):
         return url
-    parsed = urlparse(url)
-    if (parsed.hostname or "").lower() == "amzn.to":
+    if is_frozen_short_link(url):
         return url
+    parsed = urlparse(url)
     query = dict(parse_qsl(parsed.query, keep_blank_values=True))
     query["tag"] = tag
     return urlunparse(parsed._replace(query=urlencode(query)))
@@ -57,7 +74,8 @@ def product_url(
     """Build the affiliate URL for a catalog row (ASIN wins over a direct URL)."""
     clean_asin = normalize_asin(asin)
     if clean_asin:
-        return f"https://www.amazon.{marketplace}/dp/{clean_asin}?tag={quote(tag)}"
+        base = f"https://www.amazon.{marketplace}/dp/{clean_asin}"
+        return f"{base}?tag={quote(tag)}" if tag else base
     if url:
         return with_tag(url.strip(), tag)
     raise ValueError("catalog row needs either an asin or a url")

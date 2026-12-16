@@ -138,6 +138,7 @@ def credential_report(config: dict) -> dict:
         "facebook": bool(meta_token and meta_page),
         "instagram": bool(meta_token and meta_ig),
         "any_social": bool(meta_token and (meta_page or meta_ig)),
+        "amazon_tag": bool((config.get("amazon") or {}).get("tag")),
     }
 
 
@@ -213,6 +214,9 @@ def cmd_rehearsal(args: argparse.Namespace) -> int:
         print("    → set LINKTREE_EMAIL + LINKTREE_PASSWORD (or LINKTREE_COOKIES_JSON)")
     if not creds["any_social"]:
         print("    → set META_ACCESS_TOKEN + META_PAGE_ID (+ META_IG_USER_ID for Instagram)")
+    if not creds["amazon_tag"]:
+        print("  ! amazon Associates tag not set — product links would carry NO tag")
+        print("    → set config.json → amazon.tag (or secret AMAZON_AFFILIATE_TAG)")
 
     print(f"\nInstagram caption ({len(post['instagram'])} chars):")
     print("-" * 60)
@@ -246,6 +250,13 @@ def cmd_auto(args: argparse.Namespace) -> int:
 
     creds = credential_report(config)
     only = args.only or "all"
+
+    if not creds["amazon_tag"]:
+        print("::error::Amazon Associates tag is not configured — set config.json "
+              "-> amazon.tag or secret AMAZON_AFFILIATE_TAG "
+              "(without it every click earns nothing)")
+        return 3
+
     summary: dict = {"date": day.isoformat(), "featured": featured, "channels": {}}
 
     # ---- Linktree sync --------------------------------------------------
