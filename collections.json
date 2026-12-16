@@ -1,0 +1,142 @@
+{
+  "timezone": "Asia/Karachi",
+  "daily_time": "16:00",
+  "collections": [
+    {
+      "id": "kitchen",
+      "title": "Cozy Kitchen Finds",
+      "emoji": "🍳",
+      "description": "Cozy kitchen decor, gadgets & must-haves",
+      "search": "cozy kitchen decor",
+      "hashtags": ["kitchenfinds", "cozykitchen", "kitchendecor"]
+    },
+    {
+      "id": "bedding",
+      "title": "Cozy Bedding Edit",
+      "emoji": "🛏️",
+      "description": "Soft bedding, throws & pillow refresh",
+      "search": "cozy bedding set",
+      "hashtags": ["bedding", "cozyhome", "bedroomdecor"]
+    },
+    {
+      "id": "christmas",
+      "title": "Christmas Finds",
+      "emoji": "🎄",
+      "description": "Christmas decor, lights & gift-worthy finds",
+      "search": "christmas home decor",
+      "hashtags": ["christmasdecor", "holidayhome", "christmasfinds"]
+    },
+    {
+      "id": "kitchen-storage",
+      "title": "Kitchen Storage & Organization",
+      "emoji": "🗄️",
+      "description": "Pantries, cabinets & counters, all tidied up",
+      "search": "kitchen storage organization",
+      "hashtags": ["kitchenorganization", "pantryorganization", "homeorganization"]
+    },
+    {
+      "id": "entryway",
+      "title": "Console Tables & Entryway",
+      "emoji": "🚪",
+      "description": "Console tables, entryway furniture & styling",
+      "search": "console table entryway",
+      "hashtags": ["entrywaydecor", "consoletable", "homedecor"]
+    },
+    {
+      "id": "fragrance",
+      "title": "Cozy Ambiance & Home Fragrance",
+      "emoji": "🕯️",
+      "description": "Candles, warmers & mood lighting",
+      "search": "home fragrance candle warmer",
+      "hashtags": ["homefragrance", "candlelovers", "cozyvibes"]
+    },
+    {
+      "id": "living-room",
+      "title": "Living Room Collection",
+      "emoji": "🛋️",
+      "description": "Sofas, accents & living room refresh picks",
+      "search": "living room decor",
+      "hashtags": ["livingroomdecor", "homestyling", "interiordesign"]
+    },
+    {
+      "id": "dining",
+      "title": "Dining Room Look",
+      "emoji": "🍽️",
+      "description": "Table settings, dining decor & entertaining",
+      "search": "dining room decor",
+      "hashtags": ["diningroom", "tablesetting", "homedecor"]
+    },
+    {
+      "id": "bath",
+      "title": "Bath Finds",
+      "emoji": "🛁",
+      "description": "Bathroom storage, spa vibes & refresh picks",
+      "search": "bathroom decor storage",
+      "hashtags": ["bathroomdecor", "bathroomstorage", "spahome"]
+    },
+    {
+      "id": "fall",
+      "title": "Cozy Fall Decor",
+      "emoji": "🍂",
+      "description": "Autumn throws, pumpkins & warm textures",
+      "search": "fall home decor",
+      "hashtags": ["falldecor", "autumnvibes", "cozyhome"]
+    },
+    {
+      "id": "halloween",
+      "title": "Spooky Halloween Decor",
+      "emoji": "🎃",
+      "description": "Halloween decorations & spooky styling",
+      "search": "halloween decorations",
+      "hashtags": ["halloweendecor", "spookyseason", "halloweenhome"]
+    },
+    {
+      "id": "tech",
+      "title": "Home Office & Tech",
+      "emoji": "🎧",
+      "description": "Work-from-home upgrades & desk tech",
+      "search": "home office tech",
+      "hashtags": ["homeoffice", "desksetup", "techfinds"]
+    },
+    {
+      "id": "tools",
+      "title": "Tools & DIY",
+      "emoji": "🔨",
+      "description": "DIY upgrades & home improvement favorites",
+      "search": "cordless drill kit",
+      "hashtags": ["diyprojects", "homeimprovement", "toolfinds"]
+    },
+    {
+      "id": "beauty",
+      "title": "Beauty & Self-Care",
+      "emoji": "💄",
+      "description": "Skincare & self-care shelf favorites",
+      "search": "skincare essentials",
+      "hashtags": ["skincare", "selfcare", "beautyfinds"]
+    },
+    {
+      "id": "outdoor",
+      "title": "Outdoor & Camping",
+      "emoji": "⛺",
+      "description": "Patio, camping & outdoor adventure picks",
+      "search": "camping lantern",
+      "hashtags": ["campinggear", "outdoorliving", "patiodecor"]
+    },
+    {
+      "id": "games",
+      "title": "Games & Family Night",
+      "emoji": "🎲",
+      "description": "Board games & family game-night picks",
+      "search": "board games",
+      "hashtags": ["boardgames", "familygamenight", "gamefinds"]
+    },
+    {
+      "id": "fitness",
+      "title": "Fitness & Wellness",
+      "emoji": "💪",
+      "description": "Home workouts & wellness essentials",
+      "search": "resistance bands",
+      "hashtags": ["homeWorkout", "fitnessfinds", "wellness"]
+    }
+  ]
+}
