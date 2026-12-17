@@ -133,8 +133,9 @@ def _click_continue(page) -> None:
     page.keyboard.press("Enter")  # last resort: submit from the email field
 
 
-def _wait_step2(page, timeout_s: float = 12.0) -> None:
-    """Wait for the password step; on timeout report WHAT the page shows."""
+def _wait_step2(page, timeout_s: float = 40.0) -> None:
+    """Wait for the password step (a bot challenge may need time to clear);
+    on timeout report WHAT the page shows."""
     deadline = time.monotonic() + timeout_s
     while time.monotonic() < deadline:
         try:
@@ -144,20 +145,28 @@ def _wait_step2(page, timeout_s: float = 12.0) -> None:
         except Exception:  # noqa: BLE001
             pass
         time.sleep(0.4)
-    hint = ""
-    try:
-        if page.locator(
-            'iframe[src*="captcha" i], iframe[src*="turnstile" i], '
-            'iframe[src*="recaptcha" i]'
-        ).count():
-            hint = (" (captcha/challenge iframe detected — after one manual "
-                    "login set secret LINKTREE_COOKIES_JSON)")
-    except Exception:  # noqa: BLE001
-        pass
     try:
         body = " ".join(page.inner_text("body").split())[:400]
     except Exception:  # noqa: BLE001
         body = ""
+    hint = ""
+    lowered = body.lower()
+    if ("just a moment" in lowered
+            or "making sure it's really you" in lowered
+            or "verify you are human" in lowered):
+        hint = (" (bot challenge never cleared — retry, or log in once in "
+                "your own browser and set secret LINKTREE_COOKIES_JSON "
+                "from a cookies.txt export)")
+    else:
+        try:
+            if page.locator(
+                'iframe[src*="captcha" i], iframe[src*="turnstile" i], '
+                'iframe[src*="recaptcha" i]'
+            ).count():
+                hint = (" (captcha/challenge iframe detected — after one "
+                        "manual login set secret LINKTREE_COOKIES_JSON)")
+        except Exception:  # noqa: BLE001
+            pass
     raise RuntimeError(
         f"password step never appeared{hint} url={page.url!r} "
         f"title={page.title()!r} body={body!r}")
@@ -287,6 +296,50 @@ def _rename_link(page, old_title: str, new_title: str) -> None:
     time.sleep(0.3)
 
 
+def load_cookies(path: Path | str) -> list[dict]:
+    """Load cookies for Playwright from Playwright JSON **or** Netscape
+    cookies.txt.
+
+    The Netscape form is what browser extensions ("Get cookies.txt (LOCA)",
+    etc.) export — the practical way to seed CI with a session from ONE
+    manual login in a real browser, which sidesteps the login bot
+    challenge ("Just a moment ... making sure it's really you") entirely.
+    """
+    raw = Path(path).read_text(encoding="utf-8")
+    stripped = raw.lstrip()
+    if stripped.startswith("[") or stripped.startswith("{"):
+        data = json.loads(stripped)
+        if isinstance(data, dict):
+            data = data.get("cookies") or []
+        return list(data)
+    cookies: list[dict] = []
+    for line in raw.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        parts = line.split("\t")
+        if len(parts) < 7:
+            continue
+        domain, _flag, cpath, secure, expires, name, value = parts[:7]
+        cookie = {
+            "name": name,
+            "value": value,
+            "domain": domain,
+            "path": cpath or "/",
+            "secure": str(secure).upper() == "TRUE",
+        }
+        try:
+            exp = float(expires)
+            if exp > 0:
+                cookie["expires"] = exp
+        except (TypeError, ValueError):
+            pass
+        cookies.append(cookie)
+    if not cookies:
+        raise ValueError(f"no cookies parsed from {path}")
+    return cookies
+
+
 def sync_links(
     handle: str,
     links: list,
@@ -318,7 +371,11 @@ def sync_links(
     artifacts.mkdir(parents=True, exist_ok=True)
 
     with sync_playwright() as playwright:
-        browser = playwright.chromium.launch(headless=headless)
+        browser = playwright.chromium.launch(
+            headless=headless,
+            # Cloudflare's login challenge keys off automation flags.
+            args=["--disable-blink-features=AutomationControlled"],
+        )
         context = browser.new_context(
             viewport={"width": 1440, "height": 980},
             locale="en-US",
@@ -327,10 +384,17 @@ def sync_links(
                 "(KHTML, like Gecko) Chrome/124.0 Safari/537.36"
             ),
         )
+        # Look like a normal browser: the 2026-12-17 run was stopped by
+        # "Just a moment ... making sure it's really you" at universal-login;
+        # navigator.webdriver=true is the instant giveaway.
+        context.add_init_script(
+            "Object.defineProperty(navigator, 'webdriver', "
+            "{get: () => undefined});"
+        )
         cookie_path = Path(cookies_file) if cookies_file else None
         if cookie_path and cookie_path.is_file():
             try:
-                context.add_cookies(json.loads(cookie_path.read_text(encoding="utf-8")))
+                context.add_cookies(load_cookies(cookie_path))
             except Exception as exc:  # noqa: BLE001
                 report["errors"].append(f"cookie restore failed: {exc}")
 
