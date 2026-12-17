@@ -78,8 +78,13 @@ def test_product_url_without_tag_omits_param():
 
 def test_seeded_repo_config_and_catalog_load():
     catalog = load_catalog(ROOT / "catalog" / "products.csv")
-    assert len(catalog) == 8
+    # 8 manual rows + auto-imported Best Sellers rows (96 landed via the
+    # chore(catalog) commit on 2026-12-16) — the manual ones must survive.
+    assert len(catalog) >= 8
     assert all(r["asin"] for r in catalog)
+    manual = {r["asin"] for r in catalog} & {
+        "B00006JSUA", "B09XS7JWHH", "B09HM94VDS"}  # spot-check manual rows
+    assert manual, "manual catalog rows disappeared"
     collections = load_collections(ROOT / "collections.json")
     ids = [c["id"] for c in collections["collections"]]
     assert len(ids) >= 10
@@ -326,6 +331,21 @@ def test_linktree_admin_uses_real_host():
     assert linktree_admin.ADMIN_URL == "https://linktr.ee/admin"
     assert linktree_admin.LOGIN_URL == "https://linktr.ee/login"
     assert "https://linktr.ee/" in src
+
+
+def test_linktree_admin_login_and_consent_handling():
+    """Regression guards from the 2026-12-16 error-screenshot diagnosis."""
+    src = (ROOT / "linktree_admin.py").read_text(encoding="utf-8")
+    # login field is a text input "Email or username", not type=email only
+    assert 'placeholder*="email"' in src
+    # two-step form: the Continue click happens before the password step
+    assert "continue" in src.lower()
+    # cookie-consent overlay must be dismissed (it blocks pointer events)
+    assert "_dismiss_consent" in src
+    # failures must report page url/title for text-only diagnosis
+    assert "page.url" in src and "page.title()" in src
+    # login failure messages carry context
+    assert "still on the login form" in src
 
 
 # -------------------------------------------------------------- state & gate
