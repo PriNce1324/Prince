@@ -36,6 +36,11 @@ _LOGIN_FORM_SELECTOR = (
     'input[placeholder*="email" i], input[name*="user" i], '
     'input[autocomplete="username"], input[type="email"]'
 )
+# Password probes: type alone missed step-2 variants in the 2026-12-17 run.
+_PASSWORD_SELECTOR = (
+    'input[type="password"], input[name*="password" i], '
+    'input[placeholder*="password" i]'
+)
 
 
 def _first_locator(page, selectors: list[str], timeout_ms: int = 4_000):
@@ -110,6 +115,54 @@ def _wait_for_links_tab(page) -> None:
                                                            timeout=10_000)
 
 
+def _click_continue(page) -> None:
+    """Advance the login form via its MAIN Continue button.
+
+    Exact-name matching first: a bare /continue/ regex also matches
+    "Continue with Google" / "Continue with Apple", which open OAuth
+    popups and leave the form stuck (suspected cause of the 2026-12-17
+    CI run: page stayed on #/login with no password step).
+    """
+    for name in (r"^continue$", r"^log ?in$", r"continue"):
+        try:
+            page.get_by_role("button", name=re.compile(name, re.I)).first.click(
+                timeout=4_000)
+            return
+        except Exception:  # noqa: BLE001
+            continue
+    page.keyboard.press("Enter")  # last resort: submit from the email field
+
+
+def _wait_step2(page, timeout_s: float = 12.0) -> None:
+    """Wait for the password step; on timeout report WHAT the page shows."""
+    deadline = time.monotonic() + timeout_s
+    while time.monotonic() < deadline:
+        try:
+            page.locator(_PASSWORD_SELECTOR).first.wait_for(state="visible",
+                                                            timeout=400)
+            return
+        except Exception:  # noqa: BLE001
+            pass
+        time.sleep(0.4)
+    hint = ""
+    try:
+        if page.locator(
+            'iframe[src*="captcha" i], iframe[src*="turnstile" i], '
+            'iframe[src*="recaptcha" i]'
+        ).count():
+            hint = (" (captcha/challenge iframe detected — after one manual "
+                    "login set secret LINKTREE_COOKIES_JSON)")
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        body = " ".join(page.inner_text("body").split())[:400]
+    except Exception:  # noqa: BLE001
+        body = ""
+    raise RuntimeError(
+        f"password step never appeared{hint} url={page.url!r} "
+        f"title={page.title()!r} body={body!r}")
+
+
 def _login(page, email: str, password: str) -> None:
     if not email or not password:
         raise RuntimeError(
@@ -125,16 +178,18 @@ def _login(page, email: str, password: str) -> None:
         'input[type="email"]',
     ], timeout_ms=8_000)
     email_input.fill(email)
+    if not (email_input.input_value() or "").strip():
+        raise RuntimeError(
+            f"email field did not accept the value url={page.url!r}")
 
     # Two-step form (screenshot 2026-12-16): "Email or username" + Continue
     # first; the password field only appears on the next step.
-    password_input = page.locator('input[type="password"]').first
+    password_input = page.locator(_PASSWORD_SELECTOR).first
     try:
         password_input.wait_for(state="visible", timeout=2_500)
     except Exception:  # noqa: BLE001 - password step not shown yet
-        page.get_by_role("button", name=re.compile(r"continue", re.I)).first.click(
-            timeout=5_000)
-        password_input.wait_for(state="visible", timeout=10_000)
+        _click_continue(page)
+        _wait_step2(page)
     password_input.fill(password)
     page.get_by_role("button", name=re.compile(r"log ?in|continue", re.I)).first.click(
         timeout=5_000)
@@ -324,10 +379,16 @@ def sync_links(
                 )
         except Exception as exc:  # noqa: BLE001
             report["ok"] = False
-            # Include url/title so the TEXT LOG alone identifies the page
-            # (screenshots need artifact downloads; logs don't).
+            # Include url/title/body so the TEXT LOG alone identifies the
+            # page and its visible message (screenshots need artifact
+            # downloads; logs don't).
             try:
-                detail = f"{exc} [url={page.url!r} title={page.title()!r}]"
+                body = " ".join(page.inner_text("body").split())[:300]
+            except Exception:  # noqa: BLE001
+                body = ""
+            try:
+                detail = (f"{exc} [url={page.url!r} title={page.title()!r} "
+                          f"body={body!r}]")
             except Exception:  # noqa: BLE001
                 detail = str(exc)
             report["errors"].append(detail)

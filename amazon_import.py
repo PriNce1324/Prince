@@ -88,6 +88,7 @@ def candidates_from_pairs(
     seen: set[str],
     limit: int,
     imported_on: str = "",
+    stats: dict | None = None,
 ) -> list[dict]:
     """Turn (href, alt-text) pairs from a Best Sellers page into catalog rows.
 
@@ -101,7 +102,11 @@ def candidates_from_pairs(
         if len(rows) >= limit:
             break
         asin = extract_asin(href or "")
-        if not asin or asin in seen:
+        if not asin:
+            continue
+        if asin in seen:
+            if stats is not None:
+                stats["already_seen"] = stats.get("already_seen", 0) + 1
             continue
         title = clean_title(alt)
         if len(title) < MIN_TITLE_LEN:
@@ -193,7 +198,7 @@ def run_import(
         return report
 
     seen = existing_asins(catalog_path)
-    seen_before = len(seen)
+    scrape_stats = {"already_seen": 0}
 
     try:
         from playwright.sync_api import sync_playwright
@@ -241,6 +246,7 @@ def run_import(
                     seen=seen,
                     limit=per_cat,
                     imported_on=today,
+                    stats=scrape_stats,
                 )
                 new_rows.extend(rows)
                 report["per_category"][cat_id] = len(rows)
@@ -250,7 +256,7 @@ def run_import(
 
     append_rows(catalog_path, new_rows)
     report["imported"] = len(new_rows)
-    report["skipped_existing"] = max(0, len(seen) - seen_before - len(new_rows))
+    report["skipped_existing"] = scrape_stats.get("already_seen", 0)
     if report["errors"] and not new_rows:
         report["ok"] = False
     return report

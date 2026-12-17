@@ -271,11 +271,14 @@ def test_candidates_from_pairs_dedupe_limit_and_priority():
         ("https://www.amazon.com/dp/B09HM94VDS", "Logitech MX Master 3S Mouse"),
     ]
     seen: set[str] = set()
+    stats: dict = {}
     rows = amazon_import.candidates_from_pairs(
         pairs, collection="tech", category_name="Electronics",
-        seen=seen, limit=5, imported_on="2026-12-16")
+        seen=seen, limit=5, imported_on="2026-12-16", stats=stats)
     assert [r["title"] for r in rows] == [
         "Lodge 10.25-inch Cast Iron Skillet", "Logitech MX Master 3S Mouse"]
+    # the duplicate B00006JSUA pair must be counted as already-seen
+    assert stats.get("already_seen") == 1
     assert rows[0]["collection"] == "tech"
     assert rows[0]["status"] == "publish"
     assert rows[0]["priority"] == "50"          # manual rows keep their lower priority
@@ -342,6 +345,13 @@ def test_linktree_admin_login_and_consent_handling():
     assert "continue" in src.lower()
     # cookie-consent overlay must be dismissed (it blocks pointer events)
     assert "_dismiss_consent" in src
+    # exact-name Continue: never click "Continue with Google/Apple" (SSO
+    # popups leave the form stuck — the 2026-12-17 run's failure mode)
+    assert "^continue$" in src
+    # step-2 wait surfaces the page's own message instead of a bare timeout
+    assert "_wait_step2" in src and 'inner_text("body")' in src
+    # password probe covers name/placeholder variants, not only type=password
+    assert 'input[name*="password" i]' in src
     # failures must report page url/title for text-only diagnosis
     assert "page.url" in src and "page.title()" in src
     # login failure messages carry context
