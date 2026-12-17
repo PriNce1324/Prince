@@ -358,6 +358,55 @@ def test_linktree_admin_login_and_consent_handling():
     assert "still on the login form" in src
 
 
+def test_linktree_admin_bot_challenge_defenses():
+    """Guards for the 2026-12-17 Cloudflare challenge at universal-login."""
+    src = (ROOT / "linktree_admin.py").read_text(encoding="utf-8")
+    # hide automation flags from the challenge
+    assert "AutomationControlled" in src
+    assert "navigator, 'webdriver'" in src
+    # challenge window long enough for auto-resolving checks
+    assert "_wait_step2(page, timeout_s: float = 40.0)" in src
+    # challenge text recognized and explained in the error
+    assert "just a moment" in src
+    assert "making sure it's really you" in src
+    # Netscape cookies.txt accepted (practical CI session seed)
+    assert "Netscape" in src
+    wf = (ROOT / ".github" / "workflows" / "daily.yml").read_text(encoding="utf-8")
+    assert "xvfb-run" in wf, "browser modes must run under Xvfb (headed)"
+    assert 'LINKTREE_HEADLESS: "false"' in wf
+
+
+def test_load_cookies_netscape_and_json(tmp_path):
+    import linktree_admin
+
+    txt = tmp_path / "cookies.txt"
+    txt.write_text(
+        "# Netscape HTTP Cookie File\n"
+        ".linktr.ee\tTRUE\t/\tTRUE\t1893456000\tlinktree_session\tabc123\n"
+        "linktr.ee\tFALSE\t/\tFALSE\t0\tflash\tseen\n",
+        encoding="utf-8",
+    )
+    cookies = linktree_admin.load_cookies(txt)
+    assert len(cookies) == 2
+    first = cookies[0]
+    assert first["name"] == "linktree_session"
+    assert first["value"] == "abc123"
+    assert first["domain"] == ".linktr.ee"
+    assert first["expires"] == 1893456000.0
+    assert first["secure"] is True
+    assert "expires" not in cookies[1]  # 0 → session cookie, omitted
+
+    js = tmp_path / "cookies.json"
+    payload = [{"name": "a", "value": "b", "url": "https://linktr.ee/"}]
+    js.write_text(json.dumps(payload), encoding="utf-8")
+    assert linktree_admin.load_cookies(js) == payload
+
+    bad = tmp_path / "empty.txt"
+    bad.write_text("# nothing here\n", encoding="utf-8")
+    with pytest.raises(ValueError):
+        linktree_admin.load_cookies(bad)
+
+
 # -------------------------------------------------------------- state & gate
 
 def test_state_gate_skips_only_completed_auto_runs():

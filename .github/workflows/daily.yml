@@ -151,13 +151,25 @@ jobs:
           LINKTREE_PASSWORD: ${{ secrets.LINKTREE_PASSWORD }}
           LINKTREE_HANDLE: ${{ secrets.LINKTREE_HANDLE }}
           AMAZON_AFFILIATE_TAG: ${{ secrets.AMAZON_AFFILIATE_TAG }}
+          # Headed under Xvfb: Linktree's Cloudflare login challenge
+          # ("Just a moment ... making sure it's really you", seen
+          # 2026-12-17) does not clear for headless CI browsers; a real
+          # window passes far more often.
+          LINKTREE_HEADLESS: "false"
         run: |
           ARGS=(--mode "$RUN_MODE")
           if [ "$RUN_FORCE" = "true" ]; then
             ARGS+=(--force)
           fi
           # auto handles the same-day gate itself; other modes always run.
-          python linktree_autopilot.py "${ARGS[@]}"
+          if [ "$RUN_MODE" = "auto" ] || [ "$RUN_MODE" = "import" ]; then
+            if ! command -v xvfb-run >/dev/null 2>&1; then
+              sudo apt-get update -qq && sudo apt-get install -y -qq xvfb
+            fi
+            xvfb-run -a python linktree_autopilot.py "${ARGS[@]}"
+          else
+            python linktree_autopilot.py "${ARGS[@]}"
+          fi
 
       # Imported Best Sellers rows must survive the runner: commit any
       # catalog/products.csv changes back to master (idempotent re-import

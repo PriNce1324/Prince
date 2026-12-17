@@ -119,7 +119,7 @@ Push this repo, then **Settings → Secrets and variables → Actions** and add:
 |---|---|---|
 | `LINKTREE_EMAIL` | sync | your Linktree login email |
 | `LINKTREE_PASSWORD` | sync | your Linktree login password |
-| `LINKTREE_COOKIES_JSON` | optional | session cookies after first login (auto-saved locally) |
+| `LINKTREE_COOKIES_JSON` | optional | session cookies — Playwright JSON **or** Netscape `cookies.txt` (browser-extension export of one manual login; seeds CI past the login bot challenge) |
 | `LINKTREE_HANDLE` | optional override | defaults to `amazonfi` from `config.json` |
 | `AMAZON_AFFILIATE_TAG` | optional override | defaults to `topreview0a3e-20` |
 
