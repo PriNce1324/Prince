@@ -85,16 +85,33 @@ def _dismiss_consent(page) -> None:
 
 
 def _needs_login(page) -> bool:
+    """True when the page is a login wall.
+
+    Two shapes exist: the login form itself, and Linktree's expired-session
+    screen — "We couldn't sign you in ... session has expired ... Sign in
+    again" (seen 2026-12-18 when a rejected CI cookie landed on /admin).
+    The screen has NO email input, so a form-only probe would miss it and
+    the run would skip login entirely, timing out on the links tab.
+    """
     try:
         page.wait_for_url(re.compile(r"linktr\.ee/(?:admin|login)"), timeout=8_000)
     except Exception:  # noqa: BLE001
         pass
-    try:
-        page.locator(_LOGIN_FORM_SELECTOR).first.wait_for(state="visible",
-                                                          timeout=2_500)
-        return True
-    except Exception:  # noqa: BLE001
-        return False
+    for _ in range(3):
+        try:
+            page.locator(_LOGIN_FORM_SELECTOR).first.wait_for(state="visible",
+                                                              timeout=700)
+            return True
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            body = page.inner_text("body").lower()
+        except Exception:  # noqa: BLE001
+            body = ""
+        if "session has expired" in body or "couldn't sign you in" in body:
+            return True
+        time.sleep(0.3)
+    return False
 
 
 def _wait_for_links_tab(page) -> None:
@@ -154,9 +171,10 @@ def _wait_step2(page, timeout_s: float = 40.0) -> None:
     if ("just a moment" in lowered
             or "making sure it's really you" in lowered
             or "verify you are human" in lowered):
-        hint = (" (bot challenge never cleared — retry, or log in once in "
-                "your own browser and set secret LINKTREE_COOKIES_JSON "
-                "from a cookies.txt export)")
+        hint = (" (bot challenge never cleared — retry; re-seed secret "
+                "LINKTREE_COOKIES_JSON from a FRESH cookies.txt export of "
+                "one manual login; or run the sync from your own machine: "
+                "python linktree_autopilot.py --mode auto)")
     else:
         try:
             if page.locator(

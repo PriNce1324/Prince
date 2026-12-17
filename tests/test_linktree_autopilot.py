@@ -376,6 +376,21 @@ def test_linktree_admin_bot_challenge_defenses():
     assert 'LINKTREE_HEADLESS: "false"' in wf
 
 
+def test_needs_login_catches_expired_session_screen():
+    """2026-12-18: a rejected cookie landed on Linktree's expired-session
+    screen (no email input) — the form-only probe missed it, login was
+    skipped, and the run timed out on the links tab instead of falling
+    back to the full login flow."""
+    src = (ROOT / "linktree_admin.py").read_text(encoding="utf-8")
+    assert "session has expired" in src
+    assert "couldn't sign you in" in src
+    # detection must route into the full (headed/stealth) login flow
+    assert "_login(page, email, password)" in src
+    # challenge hint offers both recovery paths
+    assert "LINKTREE_COOKIES_JSON" in src
+    assert "--mode auto" in src
+
+
 def test_load_cookies_netscape_and_json(tmp_path):
     import linktree_admin
 
