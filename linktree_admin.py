@@ -28,6 +28,15 @@ ADMIN_URL = "https://linktr.ee/admin"
 LOGIN_URL = "https://linktr.ee/login"
 LOGIN_TIMEOUT_MS = 45_000
 
+# Linktree's login field is a TEXT input labelled "Email or username" —
+# NOT input[type="email"] (proven by the 2026-12-16 CI run: a type=email-only
+# probe found nothing, so login was skipped entirely and the run sat on the
+# welcome-back screen until timeout).
+_LOGIN_FORM_SELECTOR = (
+    'input[placeholder*="email" i], input[name*="user" i], '
+    'input[autocomplete="username"], input[type="email"]'
+)
+
 
 def _first_locator(page, selectors: list[str], timeout_ms: int = 4_000):
     """Try several CSS selectors / roles until one resolves."""
@@ -48,14 +57,36 @@ def _first_locator(page, selectors: list[str], timeout_ms: int = 4_000):
     raise RuntimeError("no selectors provided")
 
 
+def _dismiss_consent(page) -> None:
+    """Best-effort: close Linktree's 'Your Privacy Choices' cookie overlay.
+
+    The overlay covers half the page and intercepts pointer events, which
+    would fail every later click (Playwright: element intercepts pointer
+    events). Essential-only is the privacy-friendliest dismissal.
+    """
+    try:
+        page.get_by_text("Your Privacy Choices", exact=False).first.wait_for(
+            state="visible", timeout=2_000)
+    except Exception:  # noqa: BLE001 - no consent overlay present
+        return
+    for name in (r"accept essentials only", r"accept all", r"^close$"):
+        try:
+            btn = page.get_by_role("button", name=re.compile(name, re.I)).first
+            btn.click(timeout=2_500)
+            time.sleep(0.3)
+            return
+        except Exception:  # noqa: BLE001
+            continue
+
+
 def _needs_login(page) -> bool:
     try:
         page.wait_for_url(re.compile(r"linktr\.ee/(?:admin|login)"), timeout=8_000)
     except Exception:  # noqa: BLE001
         pass
     try:
-        email_field = page.locator('input[type="email"]').first
-        email_field.wait_for(state="visible", timeout=2_500)
+        page.locator(_LOGIN_FORM_SELECTOR).first.wait_for(state="visible",
+                                                          timeout=2_500)
         return True
     except Exception:  # noqa: BLE001
         return False
@@ -63,14 +94,16 @@ def _needs_login(page) -> bool:
 
 def _wait_for_links_tab(page) -> None:
     """Block until the Links tab (the admin dashboard's default) is interactive."""
+    _dismiss_consent(page)
     try:
         page.get_by_role("button", name=re.compile(r"add link", re.I)).first.wait_for(
-            state="visible", timeout=15_000)
+            state="visible", timeout=20_000)
         return
     except Exception:  # noqa: BLE001
         pass
     if _needs_login(page):
-        raise RuntimeError("Linktree session expired — links tab unavailable")
+        raise RuntimeError(
+            f"Linktree session expired — links tab unavailable url={page.url!r}")
     # Last resort: wait for any link row to render (empty profiles still
     # show the Add link button above, so reaching here means the UI shifted).
     page.locator('[data-testid*="link" i]').first.wait_for(state="visible",
@@ -84,15 +117,44 @@ def _login(page, email: str, password: str) -> None:
         )
     page.goto(LOGIN_URL, wait_until="domcontentloaded",
               timeout=LOGIN_TIMEOUT_MS)
-    page.locator('input[type="email"]').first.fill(email)
-    page.locator('input[type="password"]').first.fill(password)
-    page.get_by_role("button", name=re.compile(r"log ?in|continue", re.I)).first.click()
-    # Successful login redirects to the admin dashboard (linktr.ee/admin)
-    page.wait_for_url(re.compile(r"linktr\.ee/admin"), timeout=LOGIN_TIMEOUT_MS)
+    _dismiss_consent(page)
+    email_input = _first_locator(page, [
+        'input[placeholder*="email" i]',
+        'input[name*="user" i]',
+        'input[autocomplete="username"]',
+        'input[type="email"]',
+    ], timeout_ms=8_000)
+    email_input.fill(email)
+
+    # Two-step form (screenshot 2026-12-16): "Email or username" + Continue
+    # first; the password field only appears on the next step.
+    password_input = page.locator('input[type="password"]').first
+    try:
+        password_input.wait_for(state="visible", timeout=2_500)
+    except Exception:  # noqa: BLE001 - password step not shown yet
+        page.get_by_role("button", name=re.compile(r"continue", re.I)).first.click(
+            timeout=5_000)
+        password_input.wait_for(state="visible", timeout=10_000)
+    password_input.fill(password)
+    page.get_by_role("button", name=re.compile(r"log ?in|continue", re.I)).first.click(
+        timeout=5_000)
+
+    # Wait until the login form is actually gone (redirect to admin).
+    deadline = time.monotonic() + LOGIN_TIMEOUT_MS / 1000
+    while _needs_login(page) and time.monotonic() < deadline:
+        time.sleep(0.5)
+    if _needs_login(page):
+        raise RuntimeError(
+            "Linktree login failed (still on the login form) "
+            f"url={page.url!r} title={page.title()!r}")
+
     # Land on the links tab (default tab of the admin dashboard)
     page.goto(ADMIN_URL, wait_until="domcontentloaded", timeout=LOGIN_TIMEOUT_MS)
+    _dismiss_consent(page)
     if _needs_login(page):
-        raise RuntimeError("Linktree login failed (check credentials or solve any challenge)")
+        raise RuntimeError(
+            "Linktree session lost after redirect "
+            f"url={page.url!r} title={page.title()!r}")
     _wait_for_links_tab(page)
 
 
@@ -262,9 +324,20 @@ def sync_links(
                 )
         except Exception as exc:  # noqa: BLE001
             report["ok"] = False
-            report["errors"].append(str(exc))
+            # Include url/title so the TEXT LOG alone identifies the page
+            # (screenshots need artifact downloads; logs don't).
+            try:
+                detail = f"{exc} [url={page.url!r} title={page.title()!r}]"
+            except Exception:  # noqa: BLE001
+                detail = str(exc)
+            report["errors"].append(detail)
             try:
                 page.screenshot(path=str(artifacts / "linktree_error.png"), full_page=True)
+            except Exception:  # noqa: BLE001
+                pass
+            try:
+                (artifacts / "linktree_error.html").write_text(
+                    page.content(), encoding="utf-8")
             except Exception:  # noqa: BLE001
                 pass
         finally:
