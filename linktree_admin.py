@@ -97,6 +97,13 @@ def _needs_login(page) -> bool:
         page.wait_for_url(re.compile(r"linktr\.ee/(?:admin|login)"), timeout=8_000)
     except Exception:  # noqa: BLE001
         pass
+    # The session validation is async — give the SPA a beat so the
+    # expired screen (if any) has painted before we probe for it
+    # (2026-12-18: the first probe missed it for exactly this reason).
+    try:
+        page.wait_for_load_state("networkidle", timeout=5_000)
+    except Exception:  # noqa: BLE001
+        pass
     for _ in range(3):
         try:
             page.locator(_LOGIN_FORM_SELECTOR).first.wait_for(state="visible",
@@ -426,12 +433,22 @@ def sync_links(
 
         page = context.new_page()
         try:
-            page.goto(ADMIN_URL, wait_until="domcontentloaded", timeout=LOGIN_TIMEOUT_MS)
-            if _needs_login(page):
+            # The session check is async: the expired screen may not be
+            # painted at the first probe (2026-12-18 run — first probe
+            # missed it, the SECOND navigation hit it and the run died
+            # without ever attempting login). Re-check after EVERY goto
+            # and recover through the full login flow.
+            for attempt in range(2):
+                page.goto(ADMIN_URL, wait_until="domcontentloaded",
+                          timeout=LOGIN_TIMEOUT_MS)
+                if not _needs_login(page):
+                    break
+                if attempt == 1:
+                    # Still a wall after a login attempt — let the
+                    # links-tab wait surface it with full page state.
+                    break
                 _login(page, email, password)
                 report["note"] = "logged in with email/password"
-            page.goto(ADMIN_URL, wait_until="domcontentloaded",
-                      timeout=LOGIN_TIMEOUT_MS)
             _wait_for_links_tab(page)
 
             existing = _read_existing_links(page)
