@@ -389,18 +389,26 @@ def sync_links(
     artifacts.mkdir(parents=True, exist_ok=True)
 
     with sync_playwright() as playwright:
-        browser = playwright.chromium.launch(
+        launch_kwargs: dict = dict(
             headless=headless,
             # Cloudflare's login challenge keys off automation flags.
             args=["--disable-blink-features=AutomationControlled"],
         )
+        try:
+            # Real Google Chrome (preinstalled on GitHub runners) reads as
+            # far more trustworthy to the login challenge than Playwright's
+            # bundled Chromium build (2026-12-17 run: challenge never
+            # cleared on Chromium even headed + stealth).
+            browser = playwright.chromium.launch(channel="chrome",
+                                                 **launch_kwargs)
+        except Exception:  # noqa: BLE001 - Chrome missing on this host
+            browser = playwright.chromium.launch(**launch_kwargs)
         context = browser.new_context(
             viewport={"width": 1440, "height": 980},
             locale="en-US",
-            user_agent=(
-                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-                "(KHTML, like Gecko) Chrome/124.0 Safari/537.36"
-            ),
+            # Deliberately no UA override: the old hardcoded fake Chrome
+            # string was itself a stale giveaway — the real browser's own
+            # user agent is current and consistent with its build.
         )
         # Look like a normal browser: the 2026-12-17 run was stopped by
         # "Just a moment ... making sure it's really you" at universal-login;
