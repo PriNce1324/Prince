@@ -398,6 +398,17 @@ def test_needs_login_catches_expired_session_screen():
     assert "--mode auto" in src
 
 
+def test_login_wall_rechecked_after_every_navigation():
+    """2026-12-18: the expired screen painted only on the SECOND goto —
+    recovery must re-check after every navigation, and _needs_login must
+    wait for the async session validation before probing."""
+    src = (ROOT / "linktree_admin.py").read_text(encoding="utf-8")
+    assert "for attempt in range(2)" in src
+    assert "networkidle" in src
+    # recovery still routes through the full login flow
+    assert "_login(page, email, password)" in src
+
+
 def test_load_cookies_netscape_and_json(tmp_path):
     import linktree_admin
 
