@@ -371,6 +371,13 @@ def test_linktree_admin_bot_challenge_defenses():
     assert "making sure it's really you" in src
     # Netscape cookies.txt accepted (practical CI session seed)
     assert "Netscape" in src
+    # real Google Chrome channel (bundled Chromium never cleared the
+    # challenge), with a fallback launch when Chrome is absent
+    assert 'channel="chrome"' in src
+    assert src.count("playwright.chromium.launch") == 2
+    # the stale hardcoded fake UA must stay gone — real browser UA instead
+    assert "Chrome/124" not in src
+    assert "user_agent" not in src.split("def sync_links")[1]
     wf = (ROOT / ".github" / "workflows" / "daily.yml").read_text(encoding="utf-8")
     assert "xvfb-run" in wf, "browser modes must run under Xvfb (headed)"
     assert 'LINKTREE_HEADLESS: "false"' in wf
